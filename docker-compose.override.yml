@@ -1,0 +1,23 @@
+# Local override for Docker Desktop on macOS (auto-loaded by `docker compose`).
+#
+# Docker Desktop's host bind mounts do not enforce Linux ownership/permissions,
+# so the unprivileged agent user (uid 10001) can write into ./data, ./keys and
+# ./skills, and EMVI's isolation self-test refuses to start. Named volumes live
+# on the Linux VM's filesystem, where permissions are enforced, so the
+# privilege drop works as designed. Compose merges these entries over the bind
+# mounts in docker-compose.yml by their container path.
+#
+# Inspect or back up the data with e.g.:
+#   docker compose exec emvi ls /app/data
+#   docker run --rm -v emvi_emvi-data:/d -v "$PWD":/out alpine tar czf /out/data.tgz -C /d .
+services:
+  emvi:
+    volumes:
+      - emvi-data:/app/data
+      - emvi-keys:/app/keys
+      - emvi-skills:/app/skills
+
+volumes:
+  emvi-data:
+  emvi-keys:
+  emvi-skills:

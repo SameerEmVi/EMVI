@@ -1,0 +1,25 @@
+[Unit]
+Description=EMVI application
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=emvi
+Group=emvi
+WorkingDirectory=/opt/emvi
+Environment=EMVI_JWT_KEY_DIR=/opt/emvi/keys
+ExecStart=/opt/emvi/emvi -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+KillMode=control-group
+UMask=0002
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=emvi
+
+[Install]
+WantedBy=multi-user.target
