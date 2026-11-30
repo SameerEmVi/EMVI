@@ -567,6 +567,20 @@ every case.
 The **Target noise** card in System settings sets the profile at runtime (no restart) and shows the
 per-host counters; once saved, that setting takes precedence over `EMVI_NOISE_PROFILE`.
 
+**Browser fingerprint (on by default)**: the requests EMVI builds itself against a target (WebFetch,
+the HTTP custom tools, the enrich probe) send a full, coherent desktop-browser header set — one of
+several real Chrome/Firefox/Safari profiles, chosen per host and kept stable for that host — instead
+of a tool User-Agent, so a WAF or bot filter does not block them on an obvious non-browser client.
+Precedence, highest first: a User-Agent the request already carries (an HTTP tool's own header), a
+per-task **Scanner User-Agent** identity (below), `EMVI_TARGET_USER_AGENT` under a noise profile,
+then the browser profile. It sets header **values** only — not the TLS/JA3 or HTTP/2 fingerprint, and
+HTTP/1.1 header order is Go's — so a fingerprint-aware WAF can still tell; it defeats the common
+filters keyed on the User-Agent and the usual browser headers. Tools the agent launches itself (curl,
+nuclei, httpx, sqlmap) keep their own headers. Turn it off with `EMVI_TARGET_FINGERPRINT=off`.
+WebFetch's headers are set through a small local fork of the `norma` dependency, vendored in-tree at
+`third_party/norma` (referenced by a filesystem `replace` in `go.mod`, so the build stays
+self-contained — no second private module to authenticate to).
+
 **Scanner User-Agent (opt-in per task)** adds a stable EMVI User-Agent to supported
 target requests so defenders can correlate them with an approved assessment. See the
 [configuration and WAF triage guide](docs/scanner-user-agent.md).

@@ -20,6 +20,7 @@ import (
 
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/SameerEmVi/emvi/browserprofile"
 	"github.com/SameerEmVi/emvi/config"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/egress"
@@ -581,8 +582,17 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	client := &http.Client{Timeout: timeoutOr(spec.TimeoutMs, 30000)}
 	// Every redirect hop goes through the target gate, as the rendered URL did.
 	client.CheckRedirect = intercept.RedirectCheck(key)
+	_, explicitUA := req.Header["User-Agent"] // a User-Agent the tool spec set itself
 	if intercept.ApplyAssessmentUserAgent(req) {
 		client.CheckRedirect = assessmentRedirectCheck(client.CheckRedirect)
+	} else if !explicitUA && browserprofile.Enabled() && egress.CurrentProfile().UserAgent == "" {
+		// Default: look like a desktop browser so a WAF does not block the tool
+		// on a non-browser User-Agent. Gap-fill only, so headers the tool spec
+		// set explicitly (User-Agent included) stand. Skipped when a per-task
+		// assessment identity is in force (that announces EMVI on purpose), and
+		// when a noise profile carries EMVI_TARGET_USER_AGENT (that operator UA
+		// is applied by the egress transport and takes precedence).
+		browserprofile.ApplyMissing(req)
 	}
 	// The current egress governor paces every request and redirect hop per host
 	// under the noise profile (off by default: the base transport itself). It is

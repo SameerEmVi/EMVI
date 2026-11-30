@@ -10,6 +10,9 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- **EMVI rebrand**: renamed from ARTEX throughout (UI, CLI banner, binary, Docker image and service, `EMVI_*` environment variables, Go module path, login username) and new logo artwork. See the fork note at the top of this file.
+- **Browser fingerprint on target requests (on by default)**: the requests EMVI builds itself against a target (WebFetch, the http custom tools, the enrich probe) now send a full, coherent desktop-browser header set — one of several real Chrome/Firefox/Safari profiles, chosen per host — instead of a tool User-Agent, so a WAF does not block them on an obvious non-browser client. A per-task assessment identity, or a User-Agent the request already carries, still takes precedence; the agent's own shell tools (curl, nuclei, …) are unchanged. It sets header values only, not the TLS/JA3 or HTTP/2 fingerprint. Turn it off with `EMVI_TARGET_FINGERPRINT=off`. WebFetch's headers are set through a local fork of the `norma` dependency vendored at `third_party/norma`.
+
 - **Preinstalled Python packages for agent scripts**: `requests`, `beautifulsoup4`, `lxml`, `urllib3`, `pyyaml`, `jinja2`, `colorama` and `tqdm` are preinstalled in the runtime image with pinned versions so agent-generated scripts run without runtime pip downloads.
 
 - **Pentest knowledge pack**: the planner and the workers can call a read-only `knowledge_lookup` tool to resolve a MITRE ATT&CK technique, an OWASP WSTG test or a CWE weakness by id or keyword, and cite the id in findings and facts. The pack is generated from the official sources by `scripts/knowledge/build.py`, with the source URL, license, retrieval date and source SHA-256 recorded, keeps its own licenses in `knowledge/NOTICE` and `knowledge/licenses`, and is embedded in the binary, so no network is needed at runtime. Descriptions are capped and each entry carries the canonical URL (#521).

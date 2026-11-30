@@ -6,6 +6,7 @@ import (
 	"net/url"
 
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/SameerEmVi/emvi/browserprofile"
 	"github.com/SameerEmVi/emvi/egress"
 	"github.com/SameerEmVi/emvi/intercept"
 )
@@ -26,7 +27,11 @@ func withWebFetch(ctx context.Context, tools []actool.CoreTool, proxy, caCert st
 	scope, scoped := intercept.TargetScopeFromContext(ctx)
 	gated := scoped && scope.Enabled != nil && scope.Enabled()
 	webFetch := actool.NewWebFetch(actool.WebFetchConfig{Proxy: proxy, CACert: caCert, CheckRedirect: intercept.RedirectCheck("WebFetch"),
-		DialContext: intercept.PinnedDialer("WebFetch", scoped), DisableDirectRetry: gated})
+		DialContext: intercept.PinnedDialer("WebFetch", scoped), DisableDirectRetry: gated,
+		// Make WebFetch look like a desktop browser by default so WAFs do not
+		// block it on a non-browser User-Agent; nil (fingerprint off) keeps
+		// norma's own default. See package browserprofile.
+		ApplyHeaders: browserprofile.ApplyFunc()})
 	return append(tools[:len(tools):len(tools)], governedFetch{webFetch})
 }
 

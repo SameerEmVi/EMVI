@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SameerEmVi/emvi/browserprofile"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/egress"
 	"github.com/SameerEmVi/emvi/intercept"
@@ -248,7 +249,12 @@ func (e *Engine) doHTTP(ctx context.Context, id int64, rawURL string) {
 	if err != nil {
 		return
 	}
-	intercept.ApplyAssessmentUserAgent(req)
+	if !intercept.ApplyAssessmentUserAgent(req) && browserprofile.Enabled() && egress.CurrentProfile().UserAgent == "" {
+		// Default: the probe looks like a desktop browser unless a per-task
+		// assessment identity announces EMVI on purpose, or a noise profile
+		// carries EMVI_TARGET_USER_AGENT (applied by the egress transport).
+		browserprofile.ApplyMissing(req)
+	}
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return

@@ -65,6 +65,8 @@ services:
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
       EMVI_NOISE_PROFILE: ${EMVI_NOISE_PROFILE:-}
       EMVI_TARGET_USER_AGENT: ${EMVI_TARGET_USER_AGENT:-}
+      # Browser fingerprint on EMVI's own target requests: on by default; set to off to disable.
+      EMVI_TARGET_FINGERPRINT: ${EMVI_TARGET_FINGERPRINT:-}
       # Hierarchical run budgets: unset or 0 = unlimited (no change). See README.
       EMVI_TASK_BUDGET_TOKENS: ${EMVI_TASK_BUDGET_TOKENS:-}
       EMVI_TASK_BUDGET_TURNS: ${EMVI_TASK_BUDGET_TURNS:-}
