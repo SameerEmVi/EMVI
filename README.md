@@ -396,7 +396,7 @@ its own variable. The server percent-encodes it into the connection URL, so a pa
 literal `$`. The `EMVI_PG_*` variables take the password raw; quote it in a shell.
 
 The image includes a scanner toolchain (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`,
-`sqlmap`, `ripgrep`, `curl`, `npm`, …) and built-in `/app/skills`. The GHCR Compose file below
+`ghauri`, `ripgrep`, `curl`, `npm`, …) and built-in `/app/skills`. The GHCR Compose file below
 persists `./keys` and `./data`; it does not mount a host `skills/` directory, so the image's
 built-in skills are used.
 
@@ -576,7 +576,7 @@ per-task **Scanner User-Agent** identity (below), `EMVI_TARGET_USER_AGENT` under
 then the browser profile. It sets header **values** only — not the TLS/JA3 or HTTP/2 fingerprint, and
 HTTP/1.1 header order is Go's — so a fingerprint-aware WAF can still tell; it defeats the common
 filters keyed on the User-Agent and the usual browser headers. Tools the agent launches itself (curl,
-nuclei, httpx, sqlmap) keep their own headers. Turn it off with `EMVI_TARGET_FINGERPRINT=off`.
+nuclei, httpx, ghauri) keep their own headers. Turn it off with `EMVI_TARGET_FINGERPRINT=off`.
 WebFetch's headers are set through a small local fork of the `norma` dependency, vendored in-tree at
 `third_party/norma` (referenced by a filesystem `replace` in `go.mod`, so the build stays
 self-contained — no second private module to authenticate to).

@@ -18,7 +18,7 @@
 //
 // It applies to the requests EMVI builds itself against a target (WebFetch, the
 // http custom tools, the enrich probe). Tools the agent launches (curl, nuclei,
-// httpx, sqlmap) send their own headers and are not touched here. A configured
+// httpx, ghauri) send their own headers and are not touched here. A configured
 // per-task assessment identity, or an explicit User-Agent the caller already
 // set, takes precedence over a browser profile.
 package browserprofile

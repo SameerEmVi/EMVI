@@ -68,7 +68,7 @@ RUN EMVI_SKIP_FRONTEND=1 \
 # digest is bumped on purpose. That is the trade: the build stops trusting the
 # channel it downloads from.
 #
-# sqlmap has no release binaries: it is a shallow clone of a pinned tag, checked
+# ghauri has no release binaries: it is a shallow clone of a pinned tag, checked
 # against the expected commit, which is the same idea.
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS tools
 ARG TARGETARCH
@@ -90,8 +90,8 @@ ARG FFUF_SHA256_ARM64=e2d712615d53da797ee929006e41f2df5a7960a5353133db9c150ddaa2
 ARG DALFOX_VERSION=v3.2.4
 ARG DALFOX_SHA256_AMD64=c11cfd2f8261973f0a2a2a1eba5a147ce77712a29acfa6343f9847fb8bb7eca2
 ARG DALFOX_SHA256_ARM64=fd56b0b7da2d06868cd73b504f41d21314629feffcd5bdc97718db1c9dd2fa70
-ARG SQLMAP_VERSION=1.9.9
-ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
+ARG GHAURI_VERSION=1.4.3
+ARG GHAURI_COMMIT=18e367781caca5f9783a242f34aa90164edc902a
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -131,10 +131,10 @@ RUN set -eux; \
       "ffuf_${FFUF_VERSION#v}_linux_${FFUF_ARCH}.tar.gz" "$FFUF_SUM" ffuf; \
     fetch "$gh/hahwul/dalfox/releases/download/$DALFOX_VERSION" \
       "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz" "$DALFOX_SUM" dalfox; \
-    git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
-    commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
-    if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
-    rm -rf /opt/sqlmap/.git
+    git clone --quiet --depth 1 --branch "$GHAURI_VERSION" https://github.com/r0oth3x49/ghauri /opt/ghauri; \
+    commit="$(git -C /opt/ghauri rev-parse HEAD)"; \
+    if [ "$commit" != "$GHAURI_COMMIT" ]; then echo "ghauri commit mismatch: want $GHAURI_COMMIT got $commit" >&2; exit 1; fi; \
+    rm -rf /opt/ghauri/.git
 
 # -------------------------------------------------------- nuclei templates ---
 # nuclei ships no templates in the binary: on first run it clones
@@ -203,10 +203,10 @@ RUN set -eux; \
     tar -xJf "/tmp/$asset" -C /usr/local --strip-components=1 --no-same-owner; \
     rm -f "/tmp/$asset"; \
     node --version; npm --version
-# Pinned, checksum-verified recon binaries and the sqlmap checkout from the tools stage,
+# Pinned, checksum-verified recon binaries and the ghauri checkout from the tools stage,
 # plus the baked nuclei template set (see the tools stage for why it is baked).
 COPY --from=tools /out/ /usr/local/bin/
-COPY --from=tools /opt/sqlmap /opt/sqlmap
+COPY --from=tools /opt/ghauri /opt/ghauri
 COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
 # Read by nuclei in preference to $HOME/nuclei-templates, so root and the executor
 # resolve the same set. The directory stays root-owned and world-readable; scans
@@ -219,10 +219,13 @@ ENV NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates \
 # -duc is what keeps this a check rather than an update: `nuclei -tl` runs the
 # automatic nuclei/templates update check first, so it could replace the pinned set
 # with the latest release inside the layer we are about to inspect.
+# ghauri is a Python package (unlike sqlmap's stdlib-only script): pip-install the
+# pinned checkout so its dependencies resolve and the `ghauri` console script lands
+# on PATH. --break-system-packages: this is the image's own interpreter, no venv.
 RUN set -eux; \
-    ln -s /opt/sqlmap/sqlmap.py /usr/local/bin/sqlmap; \
+    pip install --no-cache-dir --break-system-packages /opt/ghauri; \
     nuclei -version >/dev/null; httpx -version; subfinder -version; katana -version; \
-    ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null; \
+    ffuf -V >/dev/null; dalfox --version >/dev/null; ghauri --help >/dev/null; \
     templates="$(nuclei -tl -silent -duc | wc -l)"; \
     echo "nuclei templates visible at build time: $templates"; \
     test "$templates" -gt 10000

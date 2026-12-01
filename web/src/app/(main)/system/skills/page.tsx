@@ -115,6 +115,47 @@ function sortNodes(nodes: TreeNode[]): void {
   }
 }
 
+// ── Skill domain grouping ─────────────────────────────────────────────────
+// The library ships 170+ skills; a flat list is unreadable. Each skill is sorted
+// into one domain bucket by a keyword rule on its directory name (heuristic, and
+// easy to tweak — order matters, first match wins). Unmatched skills fall into
+// the general "Pentesting" bucket.
+type SkillDomain = "recon" | "external" | "internal" | "pentesting";
+
+const DOMAIN_ORDER: SkillDomain[] = ["recon", "external", "internal", "pentesting"];
+
+const DOMAIN_LABELS: Record<SkillDomain, string> = {
+  recon: "Recon & OSINT",
+  external: "External pentest",
+  internal: "Internal pentest",
+  pentesting: "Pentesting (general)",
+};
+
+function skillDomain(name: string): SkillDomain {
+  const n = name.toLowerCase();
+  // Recon & OSINT first, so api-recon / hunt-subdomain / *-scope-triage land here.
+  if (
+    /(^|[-])(recon|osint|subdomain|surface|scope|asset|enum|discovery|fingerprint)([-]|$)/.test(n) ||
+    n === "bbot-recon" || n === "scopesentry" || n === "web2-recon" || n === "intel"
+  )
+    return "recon";
+  // Internal: network / Active Directory / host / post-exploitation / enterprise infra.
+  if (
+    /(active-directory|netexec|kerberos|ldap|ntlm|privesc|lateral|persistence|post-exploit|exfiltrat|network-attacks|container|k8s|initial-access|windows-|keylogger|c2-framework|anti-forensics|edr|okta|m365|entra|vmware|vcenter|enterprise-vpn|mid-engagement|ir-detection)/.test(
+      n,
+    )
+  )
+    return "internal";
+  // External-facing web / API / auth / cloud application testing (incl. hunt-* bug bounty).
+  if (
+    /(xss|sqli|sql-injection|ssrf|xxe|idor|ssti|csrf|\brce\b|lfi|open-redirect|file-upload|smuggling|deserialization|business-logic|race-condition|graphql|cors|host-header|cache|websocket|\bdom\b|html-injection|parameter-pollution|waf-bypass|clickjacking|\bapi\b|api-|auth|oauth|jwt|saml|mfa|\bato\b|session|brute-force|captcha|forgot-password|cloud|nextjs|nodejs|springboot|laravel|aspnet|sharepoint|\bllm\b|\brag\b|ai-security|source-leak|\btls\b|fintech|shadow|grpc|web3|meme-coin|\bspa\b|hunt-)/.test(
+      n,
+    )
+  )
+    return "external";
+  return "pentesting";
+}
+
 // ── State types ───────────────────────────────────────────────────────────
 type Selected =
   | { skill: string; path: null }
@@ -301,6 +342,8 @@ export default function SkillsPage() {
   const [selected, setSelected] = React.useState<Selected | null>(null);
   const [visibility, setVisibility] = React.useState<Record<string, string[]>>({});
   const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
+  // Which domain groups are collapsed in the left panel (default: all expanded).
+  const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
 
   // file editor
   const [fileContent, setFileContent] = React.useState("");
@@ -426,6 +469,13 @@ export default function SkillsPage() {
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+  function toggleGroup(domain: string) {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(domain)) next.delete(domain); else next.add(domain);
       return next;
     });
   }
@@ -773,7 +823,22 @@ export default function SkillsPage() {
               widening the rows past the sidebar. */}
           <ScrollArea className="flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
             <div className="p-1">
-              {skills.map((s) => {
+              {DOMAIN_ORDER.map((domain) => {
+                const groupSkills = skills.filter((s) => skillDomain(s.name) === domain);
+                if (groupSkills.length === 0) return null;
+                const groupCollapsed = collapsedGroups.has(domain);
+                return (
+                  <div key={`group-${domain}`} className="mb-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(domain)}
+                      className="mt-1 flex w-full items-center gap-1 rounded px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted"
+                    >
+                      <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform", !groupCollapsed && "rotate-90")} />
+                      <span className="min-w-0 flex-1 truncate">{DOMAIN_LABELS[domain]}</span>
+                      <span className="shrink-0 rounded bg-muted px-1 text-[10px] tabular-nums">{groupSkills.length}</span>
+                    </button>
+                    {!groupCollapsed && groupSkills.map((s) => {
                 const isOpen = expanded.has(s.name);
                 const tree = buildTree(s.files);
                 const isSkillSelected = selected?.skill === s.name && selected.path === null;
@@ -834,6 +899,9 @@ export default function SkillsPage() {
                           inlineInputJSX(22)}
                       </>
                     )}
+                  </div>
+                );
+                    })}
                   </div>
                 );
               })}
@@ -1083,7 +1151,7 @@ export default function SkillsPage() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-muted-foreground text-xs">compatibility</Label>
-                  <Input placeholder={t("Requires sqlmap, python3")} value={newCompat} onChange={(e) => setNewCompat(e.target.value)} />
+                  <Input placeholder={t("Requires ghauri, python3")} value={newCompat} onChange={(e) => setNewCompat(e.target.value)} />
                 </div>
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-1.5">

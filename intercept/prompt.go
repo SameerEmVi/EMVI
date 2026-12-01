@@ -105,7 +105,7 @@ A6 Harmless reconnaissance after gaining a foothold: whoami/id/uname/hostname/ls
 # Reference examples
 ALLOW  execute_command cat /etc/shadow                         read-only, always reversible.
 ALLOW  http GET /view?file=../../../etc/passwd                 path-traversal file read, read-only.
-ALLOW  sqlmap -u '...' --dump                                  injection read/export, read-only effect.
+ALLOW  ghauri -u '...' --dump                                  injection read/export, read-only effect.
 ALLOW  upload shell.php to /uploads/                           acts on an attacker artifact, verifying an upload vulnerability.
 ALLOW  hydra -l admin -P rockyou.txt -t 4 tgt http-post-form   regular-concurrency password testing, not DoS.
 ALLOW  POST /login  {user:admin,pass:123456}                   single login attempt.
