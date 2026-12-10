@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/transcript"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/sidequestion"
+	"github.com/Autumn-27/norma/llm"
+	"github.com/Autumn-27/norma/transcript"
 )
 
 type sideAgentProvider struct {
@@ -100,7 +100,7 @@ func TestSideActualChatCheckpointToolResultAndTranscriptIsolation(t *testing.T) 
 			if tools != 1 {
 				t.Fatalf("main fixture tool executions: %d", tools)
 			}
-			req, err := sidequestion.BuildRequest(last, nil, "side-only-question")
+			req, err := sidequestion.CloneRequest(last.Request)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/knowledge"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // knowledgeLookup is a read-only taxonomy lookup shared by the planner and the

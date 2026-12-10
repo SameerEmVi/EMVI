@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/SameerEmVi/emvi/traffic"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // The gate wired into the server: the exemption API, the exemptions derived
@@ -210,7 +210,8 @@ func TestTargetGateEndpointsFollowConfig(t *testing.T) {
 // request stays open and nothing is pinned.
 func TestInterceptDecideRefusesEmptyPinOverHTTP(t *testing.T) {
 	g := newGateServer(t)
-	task := g.newTask(t, db.TaskCreateOptions{})
+	on := true
+	task := g.newTask(t, db.TaskCreateOptions{TargetGate: &on})
 	scope := taskRef(t, task)
 	id := openTargetRow(t, g.m.pg, scope, "no-address.example.com")
 	code, body := g.do(t, "POST", fmt.Sprintf("/api/intercept/pending/%d/decide", id), `{"decision":"allowed"}`)

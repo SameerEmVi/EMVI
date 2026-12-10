@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/SameerEmVi/emvi/agent"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/SameerEmVi/emvi/agent"
 )
 
 type captureToolsLLM struct {

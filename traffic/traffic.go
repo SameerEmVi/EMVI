@@ -31,10 +31,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/traffic/rewrite"
+	"github.com/Autumn-27/norma/permission"
+	actool "github.com/Autumn-27/norma/tool"
+	"github.com/lqqyt2423/go-mitmproxy/cert"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 	_ "modernc.org/sqlite"
 )
@@ -300,6 +301,12 @@ type Traffic struct {
 
 // Open initializes the traffic tree, blob store and SQLite index under dir.
 func Open(dir, addr string) (*Traffic, error) {
+	// A symlinked dir or _ca, or a symlinked or hard-linked CA file, would lead
+	// the writes below and go-mitmproxy's own out of dir: refuse it before anything
+	// is created (cakey_unix.go).
+	if err := checkCATree(dir); err != nil {
+		return nil, fmt.Errorf("check the MITM CA directory: %w", err)
+	}
 	for _, d := range []string{dir, filepath.Join(dir, "_index"), filepath.Join(dir, "_ca")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return nil, err
@@ -336,20 +343,35 @@ func Open(dir, addr string) (*Traffic, error) {
 		t.ftsq.resume()
 	}
 
+	// Again just before the CA is loaded or created.
+	if err := checkCATree(dir); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("check the MITM CA directory: %w", err)
+	}
+	// The CA is created (if missing) and loaded here, under a verified root, never
+	// by go-mitmproxy: it would write the files by path, following a symlink or a
+	// hard link planted while it generates the key (ca.go).
+	ca, err := loadCA(dir)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("load the MITM CA: %w", err)
+	}
 	p, err := mproxy.NewProxy(&mproxy.Options{
 		Addr:        addr,
 		SslInsecure: true,
-		CaRootPath:  filepath.Join(dir, "_ca"),
+		NewCaFunc:   func() (cert.CA, error) { return ca, nil },
 	})
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	// go-mitmproxy writes the CA private key with os.Create (0666 less the umask),
-	// readable by every local user, the agents' executor included. Only the proxy
-	// in this process needs it. The certificate beside it (CACertPath) stays
-	// readable: the agents' tools trust it.
-	if err := os.Chmod(filepath.Join(dir, "_ca", "mitmproxy-ca.pem"), 0o600); err != nil {
+	// Older versions let go-mitmproxy write the CA private key with os.Create
+	// (0666 less the umask), readable by every local user, the agents' executor
+	// included. Only the proxy in this process needs it. The certificate beside it
+	// (CACertPath) stays readable: the agents' tools trust it. The key is checked
+	// through a descriptor under dir and never chmodded by path or in place
+	// (cakey_unix.go).
+	if err := restrictCAKey(dir); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("restrict the MITM CA key: %w", err)
 	}
@@ -541,27 +563,29 @@ func (t *Traffic) RewriteRules() *rewrite.Set { return t.rewriteRules.Load() }
 // ValidateProxyURL parses and checks a proxy URL (http/https/socks5, optional
 // user:pass), returning the parsed URL. Exposed so callers can validate a global
 // proxy before persisting it even when the traffic proxy itself is disabled.
+// Errors never quote the address (nor the url.Parse error, which does): it may
+// carry a password, and callers return them to the client.
 func ValidateProxyURL(raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("parse proxy address %q: %w", raw, err)
+		return nil, errors.New("proxy address is not a valid URL")
 	}
 	switch u.Scheme {
 	case "http", "https", "socks5":
 	case "":
-		return nil, fmt.Errorf("proxy %q is missing a scheme (use http://, https://, or socks5://)", raw)
+		return nil, errors.New("proxy address is missing a scheme (use http://, https://, or socks5://)")
 	default:
-		return nil, fmt.Errorf("unsupported proxy scheme %q (use http, https, or socks5)", u.Scheme)
+		return nil, errors.New("unsupported proxy scheme (use http, https, or socks5)")
 	}
 	if u.Host == "" {
-		return nil, fmt.Errorf("proxy %q is missing a host", raw)
+		return nil, errors.New("proxy address is missing a host")
 	}
 	return u, nil
 }
 
 // CACertPath returns the PEM CA cert clients must trust to verify HTTPS through
-// the MITM proxy (go-mitmproxy writes it here on first start).
+// the MITM proxy (loadCA writes it here on first start).
 func (t *Traffic) CACertPath() string {
 	return filepath.Join(t.dir, "_ca", "mitmproxy-ca-cert.pem")
 }
@@ -1115,7 +1139,7 @@ func sanitize(s string) string {
 // Host trees never use these names. DeleteAll skips every underscore-prefixed
 // entry for the same reason.
 func storeDir(name string) bool {
-	switch name {
+	switch strings.ToLower(name) {
 	case "_index", "_blobs", "_ca", "_delete_staging":
 		return true
 	default:
@@ -1317,15 +1341,44 @@ ORDER BY ts DESC LIMIT 8`, fromTS, toTS, arg)
 // response contains line. Get returns the body as recorded, which for a
 // Content-Encoding response is the compressed bytes.
 func (t *Traffic) decodedResponseContains(id, line string) bool {
-	_, _, respHead, respBody, err := t.loadFullExchange(id, "")
-	if err != nil {
-		return false
+	_, dec, ok := t.decodedResponse(id)
+	return ok && strings.Contains(string(dec), line)
+}
+
+// decodedResponse returns the stored head and the decoded body of a compressed
+// text response. ok is false when the body is not one decodeBody handles or
+// when it is binary, judged as indexBody judges it. The head is checked before
+// the spilled body is read, so an exchange with nothing to decode costs one
+// row lookup.
+func (t *Traffic) decodedResponse(id string) (head string, body []byte, ok bool) {
+	var respHead string
+	var respBody []byte
+	var respBlob sql.NullString
+	if err := t.db.QueryRow(`SELECT resp_head,resp_body,resp_blob FROM exchange_bodies WHERE id=?`, id).
+		Scan(&respHead, &respBody, &respBlob); err != nil {
+		return "", nil, false
 	}
 	_, _, headers := parseStoredResponseHead(respHead)
 	h := http.Header{}
 	h.Set("Content-Encoding", findHeaderValue(headers, "Content-Encoding"))
+	ct := findHeaderValue(headers, "Content-Type")
+	if h.Get("Content-Encoding") == "" || isBinaryBody(ct, nil) {
+		return "", nil, false
+	}
+	if respBlob.Valid && respBlob.String != "" {
+		p, err := t.blobPath(respBlob.String)
+		if err != nil {
+			return "", nil, false
+		}
+		if respBody, err = os.ReadFile(p); err != nil {
+			return "", nil, false
+		}
+	}
 	dec, ok := decodeBody(h, respBody, maxIndexBody)
-	return ok && strings.Contains(string(dec), line)
+	if !ok || isBinaryBody(ct, dec) {
+		return "", nil, false
+	}
+	return respHead, dec, true
 }
 
 // ftsFilter builds the SQL condition restricting rows to those whose indexed
@@ -1524,6 +1577,20 @@ func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total 
 		rows = append(rows, m)
 	}
 	return rows, total, rs.Err()
+}
+
+// Meta returns the metadata row of one exchange — its id, capture time, request
+// line, status and sizes — without the bodies. Consumers that receive the body
+// text from Get still need these fields to identify which exchange they got and
+// when it was captured.
+func (t *Traffic) Meta(id string) (ExchangeMeta, error) {
+	var m ExchangeMeta
+	err := t.db.QueryRow(`SELECT id,ts,host,method,url_template,url,status,content_type,resp_len,path,`+rewrittenExistsSQL+` FROM exchanges WHERE id=?`, id).
+		Scan(&m.ID, &m.TS, &m.Host, &m.Method, &m.URLTemplate, &m.URL, &m.Status, &m.ContentType, &m.RespLen, &m.Path, &m.Rewritten)
+	if err != nil {
+		return ExchangeMeta{}, err
+	}
+	return m, nil
 }
 
 // Get returns the full request/response text of one exchange. Bodies come from
@@ -1918,8 +1985,7 @@ func writeHostDeleteStageJournal(path string, journal hostDeleteStageJournal) er
 // first, and drops the staging directory once everything is home.
 func restoreTrees(stageDir string, moves []stagedTrafficPath) error {
 	var errs []error
-	for i := len(moves) - 1; i >= 0; i-- {
-		move := moves[i]
+	for _, move := range slices.Backward(moves) {
 		if _, err := os.Lstat(move.source); err == nil {
 			errs = append(errs, fmt.Errorf("restore destination already exists: %s", move.source))
 			continue
@@ -2504,14 +2570,20 @@ func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([
 		if err != nil {
 			return nil, err
 		}
-		q += ` AND host=?`
+		// Recorded hosts keep the client's case; hostName is already lowercase.
+		q += ` AND lower(host)=?`
 		args = append(args, hostName)
 		if port != "" {
 			// Recorded rows historically store URL.Hostname() (without the port),
 			// so constrain the original URL authority as a compatibility fallback.
 			// New and old captures therefore share the same search contract.
 			authority := net.JoinHostPort(hostName, port)
-			prefixes := []string{"%://" + authority}
+			var prefixes []string
+			// Anchored per scheme, so a URL quoted in the query string (an
+			// open-redirect or SSRF probe) can't match.
+			for _, scheme := range []string{"http", "https", "ws", "wss"} {
+				prefixes = append(prefixes, scheme+"://"+authority)
+			}
 			// Clients leave a default port out of the Host header, so a capture
 			// of https://host:443 is recorded as https://host, and a WebSocket
 			// over it as wss://host.
@@ -2683,7 +2755,14 @@ func (t *Traffic) Tools() []actool.CoreTool {
 			if rewritten {
 				head = fmt.Sprintf("=== REWRITTEN === rewrite rules %v changed this exchange in the proxy. Shown below: the request as the client sent it and the response as the target sent it, not the rewritten values.\n\n", ruleIDs)
 			}
-			return actool.Text(head + "=== REQUEST ===\n" + clip(req, 2500) + "\n\n=== RESPONSE ===\n" + clip(resp, 4000)), nil
+			respTitle := "=== RESPONSE ==="
+			if respHead, dec, ok := t.decodedResponse(a.ID); ok {
+				// Body search matches the decoded text, so show that text rather
+				// than the compressed bytes.
+				respTitle = "=== RESPONSE (body decoded from its Content-Encoding) ==="
+				resp = respHead + "\n" + string(dec)
+			}
+			return actool.Text(head + "=== REQUEST ===\n" + clip(req, 2500) + "\n\n" + respTitle + "\n" + clip(resp, 4000)), nil
 		},
 	})
 

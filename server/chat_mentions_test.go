@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/agent"
 	"github.com/SameerEmVi/emvi/db"
+	"github.com/Autumn-27/norma/llm"
 )
 
 func TestChatMentionParsing(t *testing.T) {
@@ -44,7 +44,7 @@ func TestChatMentionPagination(t *testing.T) {
 	s, fid := newRetestServer(t)
 	pg := s.m.pg
 	query := fmt.Sprintf("mention-pages-%d", fid)
-	for i := 0; i < 43; i++ {
+	for range 43 {
 		id, err := pg.AddFinding(0, 0, "xss", query, "low", query, "proof", "test", nil)
 		if err != nil {
 			t.Fatal(err)

@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/egress"
 	"github.com/SameerEmVi/emvi/intercept"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // pinNoiseOff runs t with the off noise profile, whatever EMVI_NOISE_PROFILE says.

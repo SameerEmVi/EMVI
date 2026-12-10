@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/guard"
 	"github.com/SameerEmVi/emvi/intercept"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // Step 2.1: the WebFetch tool of every agent kind connects through the pinned

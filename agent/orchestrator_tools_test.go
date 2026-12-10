@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/SameerEmVi/emvi/db"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/SameerEmVi/emvi/db"
 )
 
 // captureToolNamesProvider records the tool names offered to the model on its

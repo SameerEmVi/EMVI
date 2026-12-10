@@ -10,10 +10,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/guard"
 	"github.com/SameerEmVi/emvi/intercept"
+	"github.com/Autumn-27/norma/llm"
 )
 
 // Every agent kind hands its tool calls to the hooks it is given, on the context
@@ -105,12 +105,13 @@ func newHookReachFixture(t *testing.T) hookReachFixture {
 	t.Helper()
 	d := testDB(t)
 	t.Cleanup(func() { _ = d.Close() })
-	expID, err := d.CreateExploration("hook reach probe", "prove tool calls reach the hooks")
+	on := true
+	task, err := d.CreateTaskWithOptions("hook reach probe", "prove tool calls reach the hooks", db.TaskCreateOptions{TargetGate: &on})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM explorations WHERE id=$1`, expID) })
-	f := hookReachFixture{expID: expID, taskID: fmt.Sprint(expID), ts: d.Exploration(expID), workDir: t.TempDir()}
+	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+	f := hookReachFixture{expID: task.ExplorationID, taskID: fmt.Sprint(task.ID), ts: d.Exploration(task.ExplorationID), workDir: t.TempDir()}
 	f.marker = filepath.Join(f.workDir, "tool-ran")
 	input, _ := json.Marshal(map[string]string{"command": "touch " + f.marker})
 	f.bash = string(input)

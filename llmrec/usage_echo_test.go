@@ -5,8 +5,8 @@ import (
 	"iter"
 	"testing"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/db"
+	"github.com/Autumn-27/norma/llm"
 	"github.com/google/uuid"
 )
 

@@ -12,11 +12,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/guard"
 	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/SameerEmVi/emvi/llmrec"
+	"github.com/SameerEmVi/emvi/sandbox"
+	"github.com/Autumn-27/norma/llm"
 )
 
 // judgeWorkerLane is the usage-ledger "worker" label for intercept fallback-judge
@@ -423,10 +424,17 @@ func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	resp := map[string]any{"ok": true}
+	if req.Decision == "allowed" && s.sandboxMode == sandbox.ModeRequired {
+		resp["sandbox_egress_note"] = sandboxGateApprovalNote
+	}
+	writeJSON(w, 200, resp)
 }
 
 // maxBatchDecide bounds one batch decision request.
+
+const sandboxGateApprovalNote = "Target-gate approval clears the tool approval gate only; in EMVI_SANDBOX=required mode, worker egress still requires an operator-approved Task Scope entry (POST /api/tasks/{id}/scope) or task allow rule."
+
 const maxBatchDecide = 100
 
 type batchDecideResult struct {
@@ -481,7 +489,11 @@ func (s *Server) interceptBatchDecide(w http.ResponseWriter, r *http.Request) {
 		}
 		results = append(results, res)
 	}
-	writeJSON(w, 200, map[string]any{"decided": decided, "failed": len(ids) - decided, "results": results})
+	resp := map[string]any{"decided": decided, "failed": len(ids) - decided, "results": results}
+	if req.Decision == "allowed" && decided > 0 && s.sandboxMode == sandbox.ModeRequired {
+		resp["sandbox_egress_note"] = sandboxGateApprovalNote
+	}
+	writeJSON(w, 200, resp)
 }
 
 // alwaysAllowPriority places "always allow" rules below every default and

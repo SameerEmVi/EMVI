@@ -1,19 +1,34 @@
-# UI text
+# UI localization
 
-The app ships in English only. The English source text is the key:
-`t(key, vars)` returns the key, filling `{name}` placeholders from `vars`. It is
-shared by React components, module constants, toasts and non-React helpers.
+English source text is the translation key. `t(key, vars)` is shared by React
+components, module constants, toasts and non-React helpers; missing keys fall back
+to English. Keep keys, `{name}` placeholders, HTML formatting tags, Go template
+actions and literal command/API examples intact when adding translations.
 
-```ts
-import { t } from "@/i18n";
-t("System logs");               // "System logs"
-t("{count} lines", { count: 3 }); // "3 lines"
-```
+The registered locales are English (`en`), Turkish (`tr`), French (`fr`), Brazilian
+Portuguese (`pt-BR`), Simplified Chinese (`zh-CN`) and Vietnamese (`vi`). The Preferences language control renders
+`LOCALES` directly. A saved
+`emvi.locale` browser preference takes priority over browser language detection;
+otherwise an exact language tag, then its base language, is matched. Chinese
+browser variants use the available Simplified Chinese dictionary. Static export
+and unsupported languages retain the English default. Switching language saves
+the preference and reloads the page, following the existing module-level design.
 
-Date and number formatting uses `intlLocale` (`en-US`), and the HTML `lang`
-attribute is `en`.
+To add a locale, add `locales/<code>.json` and register it in `Locale`, `LOCALES`,
+`DICTIONARIES` and `INTL_LOCALES` in `index.ts`. Date/number formatting uses
+`intlLocale`, and the HTML `lang` attribute follows the selected locale.
 
-There is no locale switching: EMVI previously shipped Turkish and Simplified
-Chinese dictionaries and a language selector; these were removed so the UI is
-English-only. To reintroduce localization, restore a dictionary lookup in `t()`
-and a locale selector.
+Run `npm run test:i18n` and `npm run build:static` from `web/`. The dictionary
+checker covers every locale, checks literal call sites, requires matching keys
+including dynamic entries, and validates placeholders. Runtime tests exercise
+language detection, persistence, English fallback and prototype-safe lookups.
+
+The initial Simplified Chinese dictionary reuses Chinese wording from this
+repository's parent of commit `e233c02` (the English translation migration), with
+additional translations for current functionality and normalized UI terminology.
+This only localizes interface text; backend data, user content, model responses,
+protocol identifiers and tool output are not rewritten.
+
+The Vietnamese dictionary was translated from the English source keys by a
+native Vietnamese speaker, with terminology normalized to the terms Vietnamese
+security practitioners use. It has the same interface-only scope.

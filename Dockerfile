@@ -13,39 +13,41 @@
 # ---------------------------------------------------------------- frontend ---
 # Pinned to the Node 22 line the CI/release workflows use. On the build platform
 # only; the frontend static export is architecture-independent.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS web
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci --ignore-scripts
+# Cache mounts keep npm, Next.js and Go caches between builds, so an update
+# recompiles only what changed. They are not part of the image.
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY web/ ./
-RUN npm run build:static
+RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 
 # ------------------------------------------------------------- Go binary ---
 # Pinned to the exact Go release go.mod requires. The official image sets
 # GOTOOLCHAIN=local, so a floating 1.26 tag that lags go.mod fails the build;
 # bump this together with the go line in go.mod. The binary is CGO-free, so this
 # stage runs on the build platform and cross-compiles to $TARGETARCH without QEMU.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-# The in-tree norma fork is pulled in by a filesystem `replace` in go.mod, so it
-# must be present before `go mod download` can resolve the module graph.
-COPY third_party/ ./third_party/
 RUN go mod download
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
 COPY --from=web /src/web/out ./server/webui/dist
 ARG EMVI_VERSION=dev
+ARG EMVI_REVISION=
 ARG TARGETOS
 ARG TARGETARCH
 # Same flags as the release binaries job (EMVI_COMPRESS=0, -trimpath,
 # -X main.version), driven through build.sh so there is one build path.
-RUN EMVI_SKIP_FRONTEND=1 \
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    EMVI_SKIP_FRONTEND=1 \
     EMVI_SKIP_NPM_CI=1 \
     EMVI_COMPRESS=0 \
     EMVI_OUTPUT=/out/emvi \
     EMVI_BUILD_VERSION="${EMVI_VERSION}" \
+    EMVI_REVISION="${EMVI_REVISION}" \
     bash ./build.sh --target "${TARGETOS:-linux}/${TARGETARCH:-amd64}"
 
 # ------------------------------------------------------- third-party tools ---
@@ -68,9 +70,9 @@ RUN EMVI_SKIP_FRONTEND=1 \
 # digest is bumped on purpose. That is the trade: the build stops trusting the
 # channel it downloads from.
 #
-# ghauri has no release binaries: it is a shallow clone of a pinned tag, checked
+# sqlmap has no release binaries: it is a shallow clone of a pinned tag, checked
 # against the expected commit, which is the same idea.
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS tools
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS tools
 ARG TARGETARCH
 ARG NUCLEI_VERSION=v3.11.1
 ARG NUCLEI_SHA256_AMD64=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
@@ -90,8 +92,8 @@ ARG FFUF_SHA256_ARM64=e2d712615d53da797ee929006e41f2df5a7960a5353133db9c150ddaa2
 ARG DALFOX_VERSION=v3.2.4
 ARG DALFOX_SHA256_AMD64=c11cfd2f8261973f0a2a2a1eba5a147ce77712a29acfa6343f9847fb8bb7eca2
 ARG DALFOX_SHA256_ARM64=fd56b0b7da2d06868cd73b504f41d21314629feffcd5bdc97718db1c9dd2fa70
-ARG GHAURI_VERSION=1.4.3
-ARG GHAURI_COMMIT=18e367781caca5f9783a242f34aa90164edc902a
+ARG SQLMAP_VERSION=1.9.9
+ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -110,7 +112,7 @@ RUN set -eux; \
     mkdir -p /out; \
     fetch() { base="$1"; asset="$2"; want="$3"; name="$4"; \
       rm -rf /tmp/t; mkdir -p /tmp/t/x; \
-      curl -fsSL "$base/$asset" -o "/tmp/t/$asset"; \
+      curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$base/$asset" -o "/tmp/t/$asset"; \
       if [ -z "$want" ]; then echo "no pinned digest for $asset" >&2; exit 1; fi; \
       got="$(sha256sum "/tmp/t/$asset" | cut -d' ' -f1)"; \
       if [ "$want" != "$got" ]; then echo "checksum mismatch for $asset: want $want got $got" >&2; exit 1; fi; \
@@ -131,10 +133,10 @@ RUN set -eux; \
       "ffuf_${FFUF_VERSION#v}_linux_${FFUF_ARCH}.tar.gz" "$FFUF_SUM" ffuf; \
     fetch "$gh/hahwul/dalfox/releases/download/$DALFOX_VERSION" \
       "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz" "$DALFOX_SUM" dalfox; \
-    git clone --quiet --depth 1 --branch "$GHAURI_VERSION" https://github.com/r0oth3x49/ghauri /opt/ghauri; \
-    commit="$(git -C /opt/ghauri rev-parse HEAD)"; \
-    if [ "$commit" != "$GHAURI_COMMIT" ]; then echo "ghauri commit mismatch: want $GHAURI_COMMIT got $commit" >&2; exit 1; fi; \
-    rm -rf /opt/ghauri/.git
+    git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
+    commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
+    if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
+    rm -rf /opt/sqlmap/.git
 
 # -------------------------------------------------------- nuclei templates ---
 # nuclei ships no templates in the binary: on first run it clones
@@ -161,7 +163,7 @@ RUN set -eux; \
     test "$count" -gt 10000
 
 # ---------------------------------------------------------------- runtime ---
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 ARG TARGETARCH
 # Common tools: ripgrep / curl / vim, plus a set of recon staples (add/remove as needed).
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -196,18 +198,22 @@ RUN set -eux; \
     esac; \
     base="https://nodejs.org/dist/v${NODE_VERSION}"; \
     asset="node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"; \
-    curl -fsSL "$base/$asset" -o "/tmp/$asset"; \
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$base/$asset" -o "/tmp/$asset"; \
     [ -n "$want" ] || { echo "no pinned digest for $asset" >&2; exit 1; }; \
     got="$(sha256sum "/tmp/$asset" | cut -d' ' -f1)"; \
     if [ "$want" != "$got" ]; then echo "checksum mismatch for $asset: want $want got $got" >&2; exit 1; fi; \
     tar -xJf "/tmp/$asset" -C /usr/local --strip-components=1 --no-same-owner; \
     rm -f "/tmp/$asset"; \
     node --version; npm --version
-# Pinned, checksum-verified recon binaries and the ghauri checkout from the tools stage,
+# Pinned, checksum-verified recon binaries and the sqlmap checkout from the tools stage,
 # plus the baked nuclei template set (see the tools stage for why it is baked).
 COPY --from=tools /out/ /usr/local/bin/
-COPY --from=tools /opt/ghauri /opt/ghauri
+COPY --from=tools /opt/sqlmap /opt/sqlmap
 COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
+# Bundled ffuf wordlists (curated, offline-first): the agent gets a working
+# -w path with no download at runtime, which would fail under an egress
+# allowlist. Same files as ./wordlists/ in the checkout and release zips.
+COPY wordlists/ /opt/wordlists/
 # Read by nuclei in preference to $HOME/nuclei-templates, so root and the executor
 # resolve the same set. The directory stays root-owned and world-readable; scans
 # never need to write to it. The second variable keeps the set frozen: without it a
@@ -215,35 +221,43 @@ COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
 # repository, which rewrites the baked tree (and, on a slow link, adds tens of MB to
 # the writable layer for a result the bake already provides).
 ENV NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates \
-    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
+    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true \
+    WORDLISTS_DIR=/opt/wordlists \
+    FFUF_WORDLISTS_DIR=/opt/wordlists
 # -duc is what keeps this a check rather than an update: `nuclei -tl` runs the
 # automatic nuclei/templates update check first, so it could replace the pinned set
 # with the latest release inside the layer we are about to inspect.
-# ghauri is a Python package (unlike sqlmap's stdlib-only script): pip-install the
-# pinned checkout so its dependencies resolve and the `ghauri` console script lands
-# on PATH. --break-system-packages: this is the image's own interpreter, no venv.
 RUN set -eux; \
-    pip install --no-cache-dir --break-system-packages /opt/ghauri; \
+    ln -s /opt/sqlmap/sqlmap.py /usr/local/bin/sqlmap; \
     nuclei -version >/dev/null; httpx -version; subfinder -version; katana -version; \
-    ffuf -V >/dev/null; dalfox --version >/dev/null; ghauri --help >/dev/null; \
+    ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null; \
     templates="$(nuclei -tl -silent -duc | wc -l)"; \
     echo "nuclei templates visible at build time: $templates"; \
-    test "$templates" -gt 10000
+    test "$templates" -gt 10000; \
+    echo "bundled wordlists:"; ls -l /opt/wordlists/; \
+    test -f /opt/wordlists/common.txt; \
+    test -f /opt/wordlists/api.txt; \
+    test -f /opt/wordlists/subdomains.txt; \
+    test -f /opt/wordlists/params.txt; \
+    wc -l /opt/wordlists/*.txt
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
-# (same license as EMVI; standalone CLI dependency, not linked code). Pinned
-# version, own venv to isolate from the image python. Module dependencies are
-# preinstalled (--install-all-deps) so scans never need pip at runtime, which
-# would fail under a program's egress allowlist.
+# (same license as EMVI; standalone CLI dependency, not linked code). Own venv to
+# isolate it from the image python, installed from a fully hashed lock
+# (requirements-bbot.lock, 68 packages, generated for CPython 3.12). Module
+# dependencies are preinstalled (--install-all-deps) so scans never need pip at
+# runtime, which would fail under a program's egress allowlist. The lock pins the
+# base install; bbot's module extras are still resolved by --install-all-deps.
 ARG BBOT_VERSION=3.0.2
+COPY requirements-bbot.lock /tmp/requirements-bbot.lock
 # arm64: bbot's Chrome and retirejs's Node are x86-64; use native builds.
-# Tolerate slow/flaky PyPI: longer read timeout and more retries. Exported in the
-# RUN (not ENV) so it covers the pip calls bbot --install-all-deps makes too,
-# without persisting into the final image's environment.
+# Tolerate slow/flaky PyPI: longer read timeout and more retries.
 RUN set -eux; \
     export PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10; \
     python -m venv /opt/bbot; \
-    /opt/bbot/bin/pip install --no-cache-dir "bbot==${BBOT_VERSION}"; \
+    /opt/bbot/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements-bbot.lock; \
+    /opt/bbot/bin/python -c 'import bbot, sys; assert bbot.__version__ == sys.argv[1], bbot.__version__' "$BBOT_VERSION"; \
+    rm -f /tmp/requirements-bbot.lock; \
     ln -s /opt/bbot/bin/bbot /usr/local/bin/bbot; \
     if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
       apt-get update; \
@@ -269,13 +283,15 @@ RUN set -eux; \
 # @playwright/cli: provides playwright-cli, verified with --help right after install.
 # Then install playwright (browser management) and preinstall chromium plus its system
 # dependencies via --with-deps. @playwright/mcp and @playwright/cli bundle their own
-# playwright-core, which expects a different Chromium build than
+# playwright-core, which can expect a different Chromium build than
 # playwright@PLAYWRIGHT_VERSION installs, so that build is installed as well (second
 # install line); without it neither can launch a browser. All three packages are
-# pinned; upgrade deliberately.
-ARG PLAYWRIGHT_MCP_VERSION=0.0.83
-ARG PLAYWRIGHT_CLI_VERSION=0.1.22
-ARG PLAYWRIGHT_VERSION=1.64.1
+# pinned; upgrade deliberately. Each pin must bundle Chromium 157.0.8103.50 or later
+# (the pins below all bundle 159.0.8154.6, Playwright revision 1255), and
+# server/playwright_pins_test.go refuses older ones.
+ARG PLAYWRIGHT_MCP_VERSION=0.0.86
+ARG PLAYWRIGHT_CLI_VERSION=0.1.25
+ARG PLAYWRIGHT_VERSION=1.65.1
 # playwright-core's exports map hides cli.js from require.resolve, so run the
 # binary npm links for @playwright/mcp instead: it is the copy MCP actually
 # loads, and it installs the Chromium revision that copy expects.
@@ -289,19 +305,36 @@ RUN npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" "@playwright/cli@
 # cache, which /root's 0711 lets the executor reach.
 ENV PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
 WORKDIR /app
+# A passwd and group entry for the agent executor (the default -exec-uid and
+# -exec-gid, 10001). Agent processes and stdio MCP servers run as that uid, and
+# programs that look their own user up refuse to start without an entry: ssh
+# exits with "No user exists for uid 10001". The home is the executor home the
+# server prepares under the data directory. A custom -exec-uid needs its own entry.
+RUN groupadd --gid 10001 emvi-exec \
+    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /app/data/exec-home \
+       --shell /usr/sbin/nologin emvi-exec
 # Binary compiled from source in the build stage above.
 COPY --from=build /out/emvi /app/emvi
 # Daemon startup script: relaunches the process after a crash and forwards SIGTERM
 # to emvi — docker stop only signals PID 1; without forwarding, emvi never receives it,
 # cannot shut down gracefully, and is hard-killed by SIGKILL after 10 seconds.
 COPY start.sh /app/start.sh
-RUN chmod +x /app/emvi /app/start.sh && mkdir -p -m 0700 /app/keys \
+RUN chmod 0711 /app \
+    && chmod +x /app/emvi /app/start.sh \
+    && mkdir -p -m 0700 /app/keys \
     && chmod 0711 /root
 # No setuid or setgid programs (su, passwd, mount, bbot's chrome_sandbox, ...): an
 # agent process runs as the executor and must not regain root through one, even
 # when the container runs without docker-compose.yml's no-new-privileges.
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY skills/ /app/skills/
+# Declared last: an ARG is part of the cache key of every RUN after it, and the
+# revision changes on each commit, so declaring it earlier rebuilt the whole stage.
+ARG EMVI_VERSION=dev
+ARG EMVI_REVISION=
+LABEL org.opencontainers.image.title="EMVI" \
+      org.opencontainers.image.version="${EMVI_VERSION}" \
+      org.opencontainers.image.revision="${EMVI_REVISION}"
 # persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via EMVI_JWT_KEY_DIR)
 VOLUME ["/app/data", "/app/keys"]
 EXPOSE 8787 8788

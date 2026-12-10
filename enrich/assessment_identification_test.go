@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SameerEmVi/emvi/browserprofile"
 	"github.com/SameerEmVi/emvi/config"
 	"github.com/SameerEmVi/emvi/egress"
 	"github.com/SameerEmVi/emvi/intercept"
@@ -52,11 +51,6 @@ func TestAssessmentEnrichmentUserAgent(t *testing.T) {
 	}
 	tagged, base := identity("FS-17"), identity("")
 
-	// No identity and no operator UA: the probe now defaults to a desktop browser
-	// fingerprint (chosen per host) so a WAF does not block it. The local servers
-	// are all on 127.0.0.1, so they share one profile.
-	browserUA := browserprofile.For("127.0.0.1").Headers[0][1]
-
 	for _, tc := range []struct {
 		path, id string
 		identity config.AssessmentIdentity
@@ -65,12 +59,12 @@ func TestAssessmentEnrichmentUserAgent(t *testing.T) {
 		outside  bool
 	}{
 		{path: "/tagged", id: "42", identity: tagged, want: taggedUA},
-		{path: "/untagged", id: "43", want: browserUA},
+		{path: "/untagged", id: "43", want: "Go-http-client/1.1"},
 		{path: "/base", id: "44", identity: base, want: "EMVI-Assessment/1.0"},
 		{path: "/tagged-with-legacy", id: "42", identity: tagged, legacy: true, want: taggedUA},
 		{path: "/untagged-with-legacy", id: "43", legacy: true, want: legacyUA},
 		{path: "/redirect", id: "42", identity: tagged, want: taggedUA},
-		{path: "/outside", id: "42", identity: tagged, outside: true, want: browserUA},
+		{path: "/outside", id: "42", identity: tagged, outside: true, want: "Go-http-client/1.1"},
 	} {
 		t.Run(tc.path[1:], func(t *testing.T) {
 			profile := egress.Profile{Name: "off"}

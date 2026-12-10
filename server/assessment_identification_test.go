@@ -13,18 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SameerEmVi/emvi/browserprofile"
 	"github.com/SameerEmVi/emvi/config"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/egress"
 	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/SameerEmVi/emvi/traffic"
 )
-
-// browserDefaultUA is the User-Agent a target with no assessment identity and no
-// operator UA now receives: EMVI's default desktop-browser fingerprint for that
-// host. The test servers all listen on 127.0.0.1, so they share one profile.
-func browserDefaultUA() string { return browserprofile.For("127.0.0.1").Headers[0][1] }
 
 const (
 	assessmentTestUA = "EMVI-Assessment/1.0 (engagement=FS-17)"
@@ -79,9 +73,9 @@ func TestAssessmentHTTPToolUserAgent(t *testing.T) {
 	}{
 		{name: "tagged task, noise off", ctx: tagged, want: assessmentTestUA},
 		{name: "configured without reference", ctx: base, want: "EMVI-Assessment/1.0"},
-		{name: "unconfigured task after tagged task", ctx: untagged, want: browserDefaultUA()},
-		{name: "unscoped editor test", ctx: context.Background(), want: browserDefaultUA()},
-		{name: "conversation ID equals configured task ID", ctx: conversation, want: browserDefaultUA()},
+		{name: "unconfigured task after tagged task", ctx: untagged, want: goTestUA},
+		{name: "unscoped editor test", ctx: context.Background(), want: goTestUA},
+		{name: "conversation ID equals configured task ID", ctx: conversation, want: goTestUA},
 		{name: "tagged task, legacy configured", ctx: tagged, legacy: true, want: assessmentTestUA},
 		{name: "unconfigured task, legacy configured", ctx: untagged, legacy: true, want: legacyTestUA},
 		{name: "explicit UA", ctx: tagged, headers: map[string]string{"user-agent": "RequiredFixture/2.0"}, legacy: true, want: "RequiredFixture/2.0"},
@@ -143,8 +137,8 @@ func TestAssessmentHTTPToolRedirectIdentification(t *testing.T) {
 		{"/same", assessmentTestUA},
 		{"/cross", goTestUA},
 		{"/return", goTestUA},
-		{"/outside", browserDefaultUA()},
-		{"/return", browserDefaultUA()},
+		{"/outside", goTestUA},
+		{"/return", goTestUA},
 	} {
 		select {
 		case got := <-received:
@@ -179,8 +173,8 @@ func TestAssessmentHTTPToolDoesNotLabelUnicodeOrigin(t *testing.T) {
 	})
 	select {
 	case got := <-received:
-		if want := browserprofile.For("K.example.test").Headers[0][1]; got != want {
-			t.Errorf("wire User-Agent for Unicode origin = %q, want %q", got, want)
+		if got != goTestUA {
+			t.Errorf("wire User-Agent for Unicode origin = %q, want %q", got, goTestUA)
 		}
 	default:
 		t.Fatal("local proxy received no request")

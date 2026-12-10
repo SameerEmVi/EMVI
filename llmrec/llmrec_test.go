@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
+	"github.com/SameerEmVi/emvi/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/SameerEmVi/emvi/db"
 	"github.com/google/uuid"
 )
 
@@ -151,7 +151,7 @@ func (meteredStreamProvider) Stream(context.Context, llm.CompletionRequest) iter
 }
 
 func TestSideUsageRecordedOnceOnConsumerCancellation(t *testing.T) {
-	// Previously skipped as timing-sensitive (SameerEmVi/EMVI#9). The recorder now
+	// Previously skipped as timing-sensitive (BaaRai/EMVI#9). The recorder now
 	// decides the status at the point the consumer stops, so the result no
 	// longer depends on when the deferred finish runs.
 	dsn := os.Getenv("EMVI_PG_DSN")

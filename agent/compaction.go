@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SameerEmVi/emvi/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/SameerEmVi/emvi/db"
 )
 
 // Compactor performs background cold-node compaction for many explorations.
@@ -558,13 +558,16 @@ func (c *Compactor) compress(ctx context.Context, g *coldGraph, b block, nodeByI
 		Messages:  []llm.Message{llm.UserText(buildCompressionInput(g, b, nodeByID))},
 		MaxTokens: 1500,
 	}
-	msg, _, _, err := c.prov.Complete(ctx, req)
+	msg, stop, _, err := c.prov.Complete(ctx, req)
 	if err != nil && isThinkingBetweenToolsError(err) {
 		req.Thinking = "between_tools"
-		msg, _, _, err = c.prov.Complete(ctx, req)
+		msg, stop, _, err = c.prov.Complete(ctx, req)
 	}
 	if err != nil {
 		return "", err
+	}
+	if stop == "max_tokens" || stop == "length" {
+		return "", fmt.Errorf("compaction summary truncated (%s)", stop)
 	}
 	body := strings.TrimSpace(msg.Text())
 	if body == "" {

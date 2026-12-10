@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/SameerEmVi/emvi/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/SameerEmVi/emvi/db"
 )
 
 // sessionProbe is a provider that answers every call with one text turn and
