@@ -405,6 +405,61 @@ export interface Company {
   scope?: ScopeRow[];
 }
 
+// ---- Target map (per company: root -> hosts -> ips/services -> endpoints -> params) ----
+export interface MapParam {
+  location?: string;
+  name: string;
+  type?: string;
+}
+export interface MapEndpoint {
+  id: number;
+  url: string;
+  method?: string;
+  status_code?: number;
+  params?: MapParam[];
+}
+export interface MapService {
+  id: number;
+  url: string;
+  port?: number;
+  status_code?: number;
+  service_type?: string;
+  service_name?: string;
+  page_title?: string;
+  technologies?: string[];
+  endpoints?: MapEndpoint[];
+}
+export interface MapHost {
+  id?: number;
+  host: string;
+  is_apex?: boolean;
+  record_type?: string;
+  ips?: string[];
+  services?: MapService[];
+  endpoints?: MapEndpoint[];
+}
+export interface MapRoot {
+  domain: string;
+  hosts: MapHost[];
+}
+export interface MapStats {
+  root_domains: number;
+  subdomains: number;
+  hosts: number;
+  ips: number;
+  services: number;
+  endpoints: number;
+  urls: number;
+  params: number;
+  apps: number;
+}
+export interface TargetMap {
+  company_id: number;
+  stats: MapStats;
+  roots: MapRoot[];
+  apps?: Asset[];
+}
+
 // ---- Exploration graph (per task) ----
 export type ExploreKind = "task" | "begin" | "goal" | "intent" | "fact" | "finding" | "hint" | "digest";
 export type GoalState = "open" | "met" | "abandoned";

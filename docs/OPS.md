@@ -7,7 +7,7 @@ Docker (recommended):
 ```bash
 cp .env.example .env          # set POSTGRES_PASSWORD; optionally an LLM key
 docker compose up -d --build
-docker compose logs emvi | grep "Setup token"
+
 ```
 
 Open `http://localhost:8787`. The first visit to `/setup` asks for the one-time setup

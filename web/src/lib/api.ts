@@ -100,6 +100,7 @@ import type {
   TaskConstraint,
   TaskGoal,
   TaskLLMResolutions,
+  TargetMap,
   TaskNode,
   TaskScopeRow,
   TaskTemplate,
@@ -601,6 +602,8 @@ export const api = {
       method: "DELETE",
       body: JSON.stringify({ delete_assets: deleteAssets }),
     }),
+  // Full connected asset map for one company (root -> hosts -> ips/services -> endpoints -> params).
+  companyMap: (id: number) => get<TargetMap>(`/companies/${id}/map`),
 
   // ---- exploration (per task) ----
   frontier: (task?: string) => get<TaskNode[]>(`/exploration/frontier${tq(task)}`).then(arr),

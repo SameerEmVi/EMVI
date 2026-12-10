@@ -21,6 +21,7 @@ import {
   Sparkles,
   Target,
   Terminal,
+  Waypoints,
   Wrench,
 } from "lucide-react";
 
@@ -77,6 +78,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "commands", title: t("Tool Execution"), url: "/function/commands", icon: Terminal },
       { id: "llm-records", title: t("LLM Recording"), url: "/function/llm-records", icon: Radio },
       { id: "assets", title: t("Assets"), url: "/function/assets", icon: Network },
+      { id: "map", title: t("Target Map"), url: "/function/map", icon: Waypoints },
       { id: "sync", title: t("Asset Sync"), url: "/function/sync", icon: FolderSync },
       { id: "workspace", title: t("Workspace"), url: "/function/workspace", icon: FolderOpen },
     ],

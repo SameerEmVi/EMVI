@@ -237,7 +237,11 @@ RUN set -eux; \
 # would fail under a program's egress allowlist.
 ARG BBOT_VERSION=3.0.2
 # arm64: bbot's Chrome and retirejs's Node are x86-64; use native builds.
+# Tolerate slow/flaky PyPI: longer read timeout and more retries. Exported in the
+# RUN (not ENV) so it covers the pip calls bbot --install-all-deps makes too,
+# without persisting into the final image's environment.
 RUN set -eux; \
+    export PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10; \
     python -m venv /opt/bbot; \
     /opt/bbot/bin/pip install --no-cache-dir "bbot==${BBOT_VERSION}"; \
     ln -s /opt/bbot/bin/bbot /usr/local/bin/bbot; \

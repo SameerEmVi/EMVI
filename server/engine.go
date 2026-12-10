@@ -143,6 +143,10 @@ type Engine struct {
 
 	plannerRound sync.Map // taskID -> int, planner round counter (for UI round separators)
 
+	// reconSeeded guards the deterministic recon seed (Recon-AI port) so it runs at
+	// most once per task per process, regardless of planner re-entry/resume.
+	reconSeeded sync.Map // taskID -> bool
+
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md):
 	settling     sync.Map // taskID -> bool, the task has entered the settlement sequence (stop dispatching/claiming intents)
 	deadline     sync.Map // taskID -> int64 unix, absolute deadline (stamped on first run; 0/missing = no limit)
@@ -925,6 +929,11 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 	// when the frontier is non-empty) and blocks here gets its first planning round at "task start + interval". Every later wake-up (edge/heartbeat) re-arms it = time since the last planning trigger of any kind.
 	heartbeat := time.NewTimer(interval)
 	defer heartbeat.Stop()
+
+	// Deterministic recon (Recon-AI port): on a recon-category task, enumerate the
+	// declared scope in code before any planning round, so the attack surface is
+	// populated on the dashboard regardless of the LLM. Runs once per task per process.
+	e.maybeRunDeterministicRecon(ctx, t)
 
 	// runRound runs one planning round (with debounce coalescing + the guards). src is only used to tell the trigger source apart in logs.
 	runRound := func(src string) {
