@@ -37,6 +37,10 @@ func TestRunSubdomainReconInsertsAssets(t *testing.T) {
 	ts := NewToolSet(store, "recon")
 	ts.SetTaskID(task.ID)
 	ts.SetAssetStore(d.Assets(), d.Companies())
+	// Wire a recording enricher so the phase-2 hand-off can be asserted without a
+	// real resolver or any network I/O.
+	enr := &fakeEnrich{}
+	ts.SetEnrich(enr)
 
 	src := fakeReconSource{host: "api.recon-seed.example.com"}
 	sum, err := ts.RunSubdomainRecon(context.Background(),
@@ -50,6 +54,18 @@ func TestRunSubdomainReconInsertsAssets(t *testing.T) {
 	}
 	if sum.AssetsWritten != 1 || sum.AssetErrors != 0 {
 		t.Fatalf("assets written/errors = %d/%d, want 1/0 (summary %+v)", sum.AssetsWritten, sum.AssetErrors, sum)
+	}
+
+	// Phase 2: the written subdomain is handed to the enrich engine — a DNS resolve
+	// (via the insert path's triggerEnrichment) and an HTTP probe of its https URL.
+	if sum.DNSQueued != 1 || sum.ProbesQueued != 1 {
+		t.Fatalf("enrichment queued dns/probes = %d/%d, want 1/1 (summary %+v)", sum.DNSQueued, sum.ProbesQueued, sum)
+	}
+	if len(enr.resolved) != 1 || enr.resolved[0] != "api.recon-seed.example.com" {
+		t.Fatalf("resolved %v, want [api.recon-seed.example.com]", enr.resolved)
+	}
+	if len(enr.probed) != 1 || enr.probed[0] != "https://api.recon-seed.example.com/" {
+		t.Fatalf("probed %v, want [https://api.recon-seed.example.com/]", enr.probed)
 	}
 
 	var n int

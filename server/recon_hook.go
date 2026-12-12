@@ -10,6 +10,7 @@ import (
 
 	"github.com/SameerEmVi/emvi/agent"
 	"github.com/SameerEmVi/emvi/db"
+	"github.com/SameerEmVi/emvi/intercept"
 )
 
 // Deterministic recon seed hook (Recon-AI port, phase 1: subdomain discovery).
@@ -23,10 +24,6 @@ import (
 
 // reconCategoryName is the task-category name that turns on the deterministic seed.
 const reconCategoryName = "recon"
-
-// reconSeedTimeout bounds one deterministic seed pass so a slow third-party OSINT
-// source cannot stall the task's planner loop indefinitely.
-const reconSeedTimeout = 2 * time.Minute
 
 // maybeRunDeterministicRecon runs the subdomain-discovery seed once per task per
 // process, but only for recon-category tasks. It is best-effort: any failure is
@@ -58,13 +55,21 @@ func (e *Engine) maybeRunDeterministicRecon(ctx context.Context, t *Task) {
 	ts := agent.NewToolSet(t.Store, "recon")
 	ts.SetTaskID(taskID)
 	ts.SetAssetStore(as, as.Companies())
+	// Wire the enrich engine so each discovered subdomain is DNS-resolved and
+	// HTTP-probed (phase 2). Without it discovery still runs; the names just are
+	// not auto-completed.
+	if enr := e.m.enrich; enr != nil {
+		ts.SetEnrich(enr)
+	}
 
 	e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
 		Summary: "Deterministic recon seed: enumerating subdomains of " + strings.Join(roots, ", ")})
 
-	cctx, cancel := context.WithTimeout(ctx, reconSeedTimeout)
-	defer cancel()
-	sum, err := ts.RunSubdomainRecon(cctx, roots, reconHTTPClient())
+	// RunSubdomainRecon bounds its own enumeration phase; the enrichment jobs it
+	// queues run asynchronously after it returns, so the context must be task-lived
+	// (not short-lived) and must carry the task's target scope — the enrich engine
+	// reads that scope to decide whether it may resolve or probe each name.
+	sum, err := ts.RunSubdomainRecon(e.reconSeedContext(ctx, t), roots, reconHTTPClient())
 	if err != nil {
 		log.Printf("[recon] task %s subdomain seed failed: %v", t.ID, err)
 		e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
@@ -75,6 +80,26 @@ func (e *Engine) maybeRunDeterministicRecon(ctx context.Context, t *Task) {
 		t.ID, sum.HostsFound, sum.AssetsWritten, sum.AssetErrors)
 	e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
 		Summary: reconSummaryLine(sum)})
+}
+
+// reconSeedContext builds the context the deterministic seed (and the async
+// enrichment it queues) runs under: the task context on the "recon" activity lane,
+// the task's stateful target guard, and the task's target scope. The enrich engine
+// reads that scope when a queued DNS/HTTP job runs, so the context must be the
+// task-lived one, not a short-lived wrapper. wait is 0: a background seed must
+// never block on — or raise — a human approval prompt; a gated name that is not
+// yet approved is simply not resolved or probed, and the operator can approve it
+// or run recon with the target gate off.
+func (e *Engine) reconSeedContext(ctx context.Context, t *Task) context.Context {
+	emit := func(a db.Activity) {
+		a.Worker = "recon"
+		e.emitActivity(t, a)
+	}
+	ctx = intercept.WithTaskContext(ctx, t.ID, "recon", emit)
+	if sg := e.statefulGuardForTask(); sg != nil {
+		ctx = intercept.WithStatefulGuard(ctx, sg)
+	}
+	return intercept.WithTargetScope(ctx, t.targetScope(0))
 }
 
 // reconRoots reads the task's declared root domains from its scope rows. Only
@@ -116,6 +141,11 @@ func reconSummaryLine(s agent.ReconSummary) string {
 		strconv.Itoa(s.AssetsWritten) + " registered"
 	if s.AssetErrors > 0 {
 		line += " (" + strconv.Itoa(s.AssetErrors) + " rejected by scope/intercept)"
+	}
+	if s.DNSQueued > 0 || s.ProbesQueued > 0 {
+		line += "; enrichment queued: " +
+			strconv.Itoa(s.DNSQueued) + " DNS, " +
+			strconv.Itoa(s.ProbesQueued) + " HTTP probes"
 	}
 	if s.Capped {
 		line += "; result capped"

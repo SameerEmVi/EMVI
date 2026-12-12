@@ -30,3 +30,9 @@ func TestSubdomainAssetsEmpty(t *testing.T) {
 		t.Fatalf("nil findings should map to no items, got %d", len(got))
 	}
 }
+
+func TestReconProbeURL(t *testing.T) {
+	if got := reconProbeURL("api.example.com"); got != "https://api.example.com/" {
+		t.Fatalf("reconProbeURL = %q, want https://api.example.com/", got)
+	}
+}
