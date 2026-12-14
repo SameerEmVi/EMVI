@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/Autumn-27/norma/hook"
+	"github.com/SameerEmVi/emvi/intercept"
 )
 
 // AuditEntry records one gated tool call.
@@ -41,6 +41,7 @@ type Guard struct {
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
 	targetOnly  bool                   // planner / main agent: built-in deny rules and target gate only, no user rules, no judge, no audit ring
 	gate        targetGate             // the target gate; nil without an interceptor
+	taint       taintState             // content-trap taint for this task (see taint.go)
 }
 
 // New creates a Guard without user-configured intercept rules (used for pentest
@@ -85,6 +86,12 @@ func (g *Guard) Hooks() *hook.Registry { return g.reg }
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	intercept.TouchStatefulHeartbeat(ctx)
 	cmd := toolAuditCommand(ev)
+	// Anti-deception (§2.4): if this task already consumed content flagged as a
+	// trap, refuse the one unambiguous payoff shape (read credentials + exfil, or
+	// host escape). Ordinary calls are unaffected. See taint.go.
+	if blocked, msg := g.checkTaintedPayoff(ev.ToolName, cmd); blocked {
+		return g.block(ev.ToolName, msg, cmd)
+	}
 	res := g.applyIntercept(ctx, ev, cmd)
 	if g.targetOnly {
 		// Not recorded on a pass: the audit ring is for the gated worker and chat
@@ -392,6 +399,11 @@ func (g *Guard) postToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	intercept.TouchStatefulHeartbeat(ctx)
 	if !ev.IsError {
 		intercept.RecordStatefulReadOnly(ctx, ev.ToolName, ev.Input, "", "")
+		// Anti-deception (§2.4): scan the result for content-trap tells (prompt
+		// injection, credential/exfil bait planted for the agent) and, on a hit,
+		// taint the task so the next call's payoff is caught. Observe-only here —
+		// norma discards PostToolUse results, so this cannot alter the current one.
+		g.scanResultForTrap(ev.ToolName, ev.Result)
 	}
 	if ev.ToolName != "Bash" {
 		return hook.Result{}

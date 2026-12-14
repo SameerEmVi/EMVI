@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SameerEmVi/emvi/db"
-	"github.com/SameerEmVi/emvi/egress"
-	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/SameerEmVi/emvi/db"
+	"github.com/SameerEmVi/emvi/egress"
+	"github.com/SameerEmVi/emvi/intercept"
 )
 
 // Worker is an LLM work agent (docs §4.4): it claims ONE intent, completes it
@@ -632,9 +632,10 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	if as != nil {
 		tsx.SetAssetStore(as, as.Companies())
 	}
-	tsx.SetWorkBase(w.workDir)  // ingest_bbot reads its file under the same base as the file tools below
-	tsx.SetOwnerNode(intent.ID) // assets this worker discovers anchor to its intent → visible to the task
-	tsx.SetEnrich(enr)          // async DNS/HTTP auto-completion for assets this worker writes
+	tsx.SetWorkBase(w.workDir)               // ingest_bbot reads its file under the same base as the file tools below
+	tsx.SetOwnerNode(intent.ID)              // assets this worker discovers anchor to its intent → visible to the task
+	tsx.SetEnrich(enr)                       // async DNS/HTTP auto-completion for assets this worker writes
+	tsx.SetProxy(w.proxyAddr, w.proxyCACert) // recording proxy for assess_honeypot's scoped active probes
 	tsx.SetNotifyFinding(notifyFinding)
 	if swn := seedWriteNotifyFrom(ctx); swn != nil {
 		tsx.SetNotify(swn)

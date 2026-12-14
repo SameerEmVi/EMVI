@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SameerEmVi/emvi/db"
-	"github.com/SameerEmVi/emvi/intercept"
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/SameerEmVi/emvi/db"
+	"github.com/SameerEmVi/emvi/intercept"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -185,6 +185,12 @@ type ToolSet struct {
 	// enrich, if set, receives async auto-completion triggers (DNS resolve for a
 	// domain, HTTP probe for a site). nil = no engine enrichment.
 	enrich EnrichTrigger
+	// proxyAddr / proxyCACert are the recording-proxy address and its CA cert path,
+	// used to build the scoped WebFetch client that assess_honeypot probes through
+	// (so honeypot probes are gated, paced and traced like every other tool call).
+	// Empty proxyAddr = direct. Set by the worker via SetProxy.
+	proxyAddr   string
+	proxyCACert string
 	// notify, if set, wakes the task's planner after a graph change that should be
 	// re-planned promptly (currently: a new hint). nil = no wake (the hint is still
 	// stored and read on the next round triggered by other events). debounced.
@@ -345,6 +351,10 @@ func (t *ToolSet) SetConstraintsTool() actool.CoreTool     { return t.setConstra
 
 // SetEnrich wires the async enrichment engine (DNS/HTTP auto-completion).
 func (t *ToolSet) SetEnrich(e EnrichTrigger) { t.enrich = e }
+
+// SetProxy records the recording-proxy address and CA cert path the honeypot
+// active-probe client routes through. Empty addr = direct.
+func (t *ToolSet) SetProxy(addr, caCert string) { t.proxyAddr, t.proxyCACert = addr, caCert }
 
 // SetOwnerNode sets the exploration node that writes anchor to (worker: its
 // intent node; planner/main: the begin root). Assets created/referenced while

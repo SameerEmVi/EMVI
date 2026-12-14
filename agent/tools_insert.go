@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/SameerEmVi/emvi/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/SameerEmVi/emvi/db"
 )
 
 // assetInterceptCandidates extracts the domain/IP/URL candidate strings of an
@@ -751,6 +751,11 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// knowledge_lookup: cite a stable ATT&CK/WSTG/CWE id when reporting a
 		// finding or a fact, or look up a test while executing an intent.
 		t.knowledgeLookup(),
+		// honeypot detection: actively probe a suspicious target for decoy signals
+		// (assess_honeypot, LLM-judged), then record a verdict that steers the
+		// planner away from a decoy (flag_honeypot) — so the loop neither wastes
+		// budget on nor tips off a honeypot.
+		t.assessHoneypot(), t.flagHoneypot(),
 		// lease_status: check live per-host mutation leases before hitting lease conflicts.
 		t.leaseStatus(),
 		t.waitForLease(),
