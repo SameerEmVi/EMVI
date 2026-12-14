@@ -62,6 +62,7 @@ import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { parseCompanyScopeText } from "@/lib/company-scope";
+import { formatBytes } from "@/lib/format";
 import { httpHref } from "@/lib/http-href";
 import { httpStatusTone } from "@/lib/status";
 import type { Asset, Company, CompanyScopeRule } from "@/lib/types";
@@ -673,7 +674,7 @@ export default function AssetsPage() {
         <TabsContent value="endpoint" className="mt-0 flex min-h-0 flex-1 flex-col gap-2">
           {searchBox}
           <AssetCard
-            cols={["", "Method", "Full URL", "Params", ""]}
+            cols={["", "Method", "Full URL", "Params", "Status", "Size", ""]}
             loaded={loaded}
             total={total}
             page={page}
@@ -703,6 +704,18 @@ export default function AssetsPage() {
                     })}
                     mono
                   />
+                </TableCell>
+                <TableCell>
+                  {a.status_code != null ? (
+                    <span className={cn("font-mono text-xs font-semibold tabular-nums", httpStatusTone(a.status_code))}>
+                      {a.status_code}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </TableCell>
+                <TableCell className="font-mono text-xs tabular-nums">
+                  {formatBytes(a.content_length, { empty: "—" })}
                 </TableCell>
                 <TableCell className="w-8 pl-0">
                   <Button

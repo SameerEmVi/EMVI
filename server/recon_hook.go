@@ -80,6 +80,24 @@ func (e *Engine) maybeRunDeterministicRecon(ctx context.Context, t *Task) {
 		t.ID, sum.HostsFound, sum.AssetsWritten, sum.AssetErrors)
 	e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
 		Summary: reconSummaryLine(sum)})
+
+	// Phase 3: passive URL/JS discovery. Runs after the subdomain seed, over the
+	// same root domains (the sources' wildcard queries cover discovered subdomains).
+	// Results land as endpoint assets AND a planner hint, so the LLM also reviews
+	// them. Best-effort: a failure is logged and surfaced, never blocks planning.
+	e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
+		Summary: "Deterministic recon seed: discovering URLs/JS of " + strings.Join(roots, ", ") + " from web archives / OSINT"})
+	usum, uerr := ts.RunURLRecon(e.reconSeedContext(ctx, t), roots, reconHTTPClient())
+	if uerr != nil {
+		log.Printf("[recon] task %s URL seed failed: %v", t.ID, uerr)
+		e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
+			Summary: "Deterministic URL recon failed: " + uerr.Error()})
+		return
+	}
+	log.Printf("[recon] task %s URL seed: %d urls found (%d js), %d endpoints written (%d rejected)",
+		t.ID, usum.URLsFound, usum.JSFound, usum.AssetsWritten, usum.AssetErrors)
+	e.emitActivity(t, db.Activity{Worker: "recon", Kind: "text",
+		Summary: reconURLSummaryLine(usum)})
 }
 
 // reconSeedContext builds the context the deterministic seed (and the async
@@ -146,6 +164,26 @@ func reconSummaryLine(s agent.ReconSummary) string {
 		line += "; enrichment queued: " +
 			strconv.Itoa(s.DNSQueued) + " DNS, " +
 			strconv.Itoa(s.ProbesQueued) + " HTTP probes"
+	}
+	if s.Capped {
+		line += "; result capped"
+	}
+	return line
+}
+
+// reconURLSummaryLine renders a one-line human summary of a passive URL-recon pass.
+func reconURLSummaryLine(s agent.URLReconSummary) string {
+	line := "Deterministic URL recon complete: " +
+		strconv.Itoa(s.URLsFound) + " URLs found"
+	if s.JSFound > 0 {
+		line += " (" + strconv.Itoa(s.JSFound) + " JavaScript)"
+	}
+	line += ", " + strconv.Itoa(s.AssetsWritten) + " endpoints registered"
+	if s.AssetErrors > 0 {
+		line += " (" + strconv.Itoa(s.AssetErrors) + " rejected by scope/intercept)"
+	}
+	if s.HintAdded {
+		line += "; planner hint added for review"
 	}
 	if s.Capped {
 		line += "; result capped"

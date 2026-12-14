@@ -13,6 +13,8 @@ type fakeEnrich struct {
 	resolveCtx []context.Context
 	probed     []string
 	probeCtx   []context.Context
+	epProbed   []string
+	epProbeCtx []context.Context
 }
 
 func (f *fakeEnrich) ResolveDomain(ctx context.Context, id int64, host string) {
@@ -23,6 +25,11 @@ func (f *fakeEnrich) ResolveDomain(ctx context.Context, id int64, host string) {
 func (f *fakeEnrich) ProbeSite(ctx context.Context, id int64, url string) {
 	f.probed = append(f.probed, url)
 	f.probeCtx = append(f.probeCtx, ctx)
+}
+
+func (f *fakeEnrich) ProbeEndpoint(ctx context.Context, id int64, url string) {
+	f.epProbed = append(f.epProbed, url)
+	f.epProbeCtx = append(f.epProbeCtx, ctx)
 }
 
 // TestInsertAssetsTriggersEnrichment pins which inserted asset types start an

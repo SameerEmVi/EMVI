@@ -27,6 +27,11 @@ import (
 // are untrusted external services; a source must never be able to exhaust memory.
 const maxSourceBody = 32 << 20 // 32 MiB
 
+// reconUserAgent is a neutral, generic client identifier sent to the OSINT APIs.
+// Several (notably AlienVault OTX) reject requests with no User-Agent. It carries
+// no user- or deployment-identifying information by design.
+const reconUserAgent = "emvi-recon/1.0"
+
 // Source is one passive subdomain-discovery provider. Enumerate returns raw host
 // strings for domain; normalization, validation and in-scope filtering are the
 // caller's job (see Enumerate in enumerate.go). It must respect ctx and must read
@@ -68,6 +73,7 @@ func getBody(ctx context.Context, client *http.Client, rawURL string) ([]byte, e
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", reconUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

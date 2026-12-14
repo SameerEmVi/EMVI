@@ -247,6 +247,7 @@ func (t *ToolSet) SetNotifyFinding(fn func(int64, string)) { t.notifyFinding = f
 type EnrichTrigger interface {
 	ResolveDomain(ctx context.Context, id int64, host string)
 	ProbeSite(ctx context.Context, id int64, url string)
+	ProbeEndpoint(ctx context.Context, id int64, url string)
 }
 
 // WriteCounts breaks down what a worker persisted this run, by node kind, so the

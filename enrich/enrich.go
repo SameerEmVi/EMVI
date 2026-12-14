@@ -52,8 +52,9 @@ const resolvConfPath = "/etc/resolv.conf"
 type jobKind int
 
 const (
-	jobDNS  jobKind = iota // resolve a domain
-	jobHTTP                // probe a web asset (site)
+	jobDNS      jobKind = iota // resolve a domain
+	jobHTTP                    // probe a web asset (site)
+	jobEndpoint                // probe an endpoint asset (fills status_code/content_length by id)
 )
 
 type job struct {
@@ -327,6 +328,14 @@ func (e *Engine) ProbeSite(ctx context.Context, id int64, rawURL string) {
 	e.enqueue(job{jobHTTP, id, rawURL, ctx})
 }
 
+// ProbeEndpoint enqueues an HTTP probe for an endpoint asset. Unlike ProbeSite,
+// which upserts a service keyed by URL, this writes the observed response code
+// and body size back onto the endpoint row itself (by id). rawURL is the endpoint
+// URL; ctx carries the target scope the probe connects under (see buildClient).
+func (e *Engine) ProbeEndpoint(ctx context.Context, id int64, rawURL string) {
+	e.enqueue(job{jobEndpoint, id, rawURL, ctx})
+}
+
 func (e *Engine) enqueue(j job) {
 	if e == nil || id0(j.id) || j.arg == "" {
 		return
@@ -366,6 +375,8 @@ func (e *Engine) worker() {
 				}
 			case jobHTTP:
 				e.doHTTP(j.ctx, j.id, j.arg)
+			case jobEndpoint:
+				e.doEndpoint(j.ctx, j.id, j.arg)
 			}
 		}
 	}
@@ -451,13 +462,44 @@ func (e *Engine) doDNS(id int64, host string) {
 var reTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 
 func (e *Engine) doHTTP(ctx context.Context, id int64, rawURL string) {
-	host := hostOf(rawURL)
-	if host == "" {
+	statusCode, bodyLen, title, ok := e.probe(ctx, rawURL)
+	if !ok {
 		return
+	}
+	_, _ = e.as.UpsertHTTPService(db.UpsertHTTPServiceReq{
+		URL:           rawURL,
+		StatusCode:    &statusCode,
+		ContentLength: &bodyLen,
+		PageTitle:     title,
+	})
+}
+
+// doEndpoint probes an endpoint URL and writes the observed response code and
+// body size back onto the endpoint asset row (by id), leaving the service graph
+// untouched. Endpoints are discovered passively (never probed at discovery), so
+// this is the single place an active request to a discovered endpoint is made.
+func (e *Engine) doEndpoint(ctx context.Context, id int64, rawURL string) {
+	statusCode, bodyLen, _, ok := e.probe(ctx, rawURL)
+	if !ok {
+		return
+	}
+	if err := e.as.SetEndpointProbe(id, &statusCode, &bodyLen); err != nil {
+		slog.Warn("[enrich] endpoint probe write failed", "id", id, "url", rawURL, "err", err)
+	}
+}
+
+// probe performs the gated HTTP GET shared by doHTTP and doEndpoint: it applies
+// the sandbox egress policy (when required), dials via the recording/target gate,
+// reads a bounded body, and returns the status code, body length and <title>.
+// ok is false when the URL is unusable, the probe is blocked, or the request
+// errors.
+func (e *Engine) probe(ctx context.Context, rawURL string) (statusCode int, bodyLen int64, title string, ok bool) {
+	if hostOf(rawURL) == "" {
+		return 0, 0, "", false
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
 	if err != nil {
-		return
+		return 0, 0, "", false
 	}
 	intercept.ApplyAssessmentUserAgent(req)
 	client := e.client
@@ -465,26 +507,18 @@ func (e *Engine) doHTTP(ctx context.Context, id int64, rawURL string) {
 		if policy := e.sandboxPolicy(ctx); policy != nil {
 			if err := policy.CheckURL(ctx, rawURL); err != nil {
 				slog.Warn("[enrich] HTTP probe blocked by sandbox egress policy", "url", rawURL, "err", err)
-				return
+				return 0, 0, "", false
 			}
 			client = sandboxClient(policy)
 		}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return
+		return 0, 0, "", false
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20)) // cap 1 MiB
-	statusCode := resp.StatusCode
-	bodyLen := int64(len(body))
-	title := extractTitle(body)
-	_, _ = e.as.UpsertHTTPService(db.UpsertHTTPServiceReq{
-		URL:           rawURL,
-		StatusCode:    &statusCode,
-		ContentLength: &bodyLen,
-		PageTitle:     title,
-	})
+	return resp.StatusCode, int64(len(body)), extractTitle(body), true
 }
 
 func extractTitle(body []byte) string {
