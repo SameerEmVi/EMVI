@@ -328,6 +328,10 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		// Vulnerability IM push delivery engine. Sits beside the Scheduler but independent: push latency demands (3s)
 		// differ from the triggers' business cadence, and neither's failures drag the other down — a stuck push must not affect agent triggers.
 		go newNotifier(s).Run(s.ctx)
+		// Proxy Hub: fetch configured proxy-list sources, validate candidates through a bounded
+		// pool, and keep the inventory's health fresh. Independent of the agent path; a candidate
+		// being healthy never grants it routing — that stays gated by operator assignment and scope.
+		go newProxyHubScheduler(s).Run(s.ctx)
 		// Inbound chat bridges: an operator drives EMVI from a chat app. Off until a bridge is enabled,
 		// and only allowlisted chats are served; long polling only, so no inbound port is opened.
 		s.chatBridges = newChatBridgeRunner(m.pg)
@@ -1128,6 +1132,21 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "PATCH /api/proxy-pool/{id}", perm.Authenticated, s.proxyPoolUpdate)
 	s.handle(mux, "DELETE /api/proxy-pool/{id}", perm.Authenticated, s.proxyPoolDelete)
 	s.handle(mux, "POST /api/proxy-pool/{id}/activate", perm.Authenticated, s.proxyPoolActivate)
+
+	// Proxy Hub: discover/import, validate and inventory PUBLIC proxy endpoints. Operator-only.
+	// Healthy ≠ approved for routing; routing stays gated by operator assignment and engagement scope.
+	s.handle(mux, "GET /api/proxy/sources", perm.Authenticated, s.proxySourcesList)
+	s.handle(mux, "POST /api/proxy/sources", perm.Authenticated, s.proxySourceCreate)
+	s.handle(mux, "PATCH /api/proxy/sources/{id}", perm.Authenticated, s.proxySourcePatch)
+	s.handle(mux, "DELETE /api/proxy/sources/{id}", perm.Authenticated, s.proxySourceDelete)
+	s.handle(mux, "POST /api/proxy/sources/{id}/refresh", perm.Authenticated, s.proxySourceRefresh)
+	s.handle(mux, "GET /api/proxy/inventory", perm.Authenticated, s.proxyInventoryList)
+	s.handle(mux, "POST /api/proxy/inventory", perm.Authenticated, s.proxyInventoryImport)
+	s.handle(mux, "GET /api/proxy/inventory/{id}", perm.Authenticated, s.proxyCandidateGet)
+	s.handle(mux, "POST /api/proxy/inventory/{id}/validate", perm.Authenticated, s.proxyCandidateValidate)
+	s.handle(mux, "POST /api/proxy/inventory/{id}/disable", perm.Authenticated, s.proxyCandidateDisable)
+	s.handle(mux, "POST /api/proxy/inventory/{id}/enable", perm.Authenticated, s.proxyCandidateEnable)
+	s.handle(mux, "GET /api/proxy/health", perm.Authenticated, s.proxyHealthOverview)
 
 	// capture-proxy constrained Go tampering hooks (P4.2, operator-only, opt-in via EMVI_TAMPER_HOOKS_ENABLED)
 	s.handle(mux, "GET /api/traffic/hooks", perm.Authenticated, s.tamperListHooks)
