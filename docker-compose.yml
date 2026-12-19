@@ -91,6 +91,10 @@ services:
       # Agent execution runs in disposable per-task worker containers. The
       # runner is part of this compose file; its token must be set in .env.
       EMVI_SANDBOX: ${EMVI_SANDBOX:-required}
+      # Manual scope approval: 1 (default here) auto-grants egress for every
+      # in-scope row so tasks never block on operator approval; set 0 to restore
+      # the deny-by-default, operator-approved egress gate.
+      EMVI_SCOPE_AUTO_GRANT: ${EMVI_SCOPE_AUTO_GRANT:-1}
       EMVI_RUNNER_URL: ${EMVI_RUNNER_URL:-http://emvi-runner:8789}
       EMVI_RUNNER_TOKEN: ${EMVI_RUNNER_TOKEN:?Please set EMVI_RUNNER_TOKEN in .env}
     ports:

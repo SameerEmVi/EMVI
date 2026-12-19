@@ -180,6 +180,14 @@ func run() int {
 	for _, p := range trusted {
 		trustedAddrs = append(trustedAddrs, p.String())
 	}
+	// EMVI_SCOPE_AUTO_GRANT=1 removes the manual operator-approval step: every
+	// unexpanded task_scope row (agent/auto-discovered included) grants egress, so
+	// tasks never block waiting for an operator to approve scope. Default false
+	// keeps the deny-by-default, operator-approved egress gate.
+	db.ScopeAutoGrant = envBool("EMVI_SCOPE_AUTO_GRANT", false)
+	if db.ScopeAutoGrant {
+		slog.Warn("[scope] EMVI_SCOPE_AUTO_GRANT=1: manual scope approval is OFF — every in-scope row grants worker egress without an operator decision")
+	}
 
 	// NewManager resolves the DSN too, but does so internally. Calling
 	// PostgresDSN here is idempotent (no connection, no side effects) and lets

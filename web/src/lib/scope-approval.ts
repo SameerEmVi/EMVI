@@ -42,7 +42,9 @@ export function pendingScopeApprovals(rows: TaskScopeRow[], taskId: string): Sco
   const seen = new Set<string>();
   const pending: ScopeApproval[] = [];
   for (const row of rows) {
-    if (row.approved_by_operator === true) continue;
+    // Approved rows need no prompt; dismissed rows were hidden by an operator on
+    // purpose (they stay unapproved and grant nothing, so egress is unaffected).
+    if (row.approved_by_operator === true || row.dismissed === true) continue;
     const target = scopeApprovalTarget(row);
     if (!target) continue;
     const key = `${target.kind}:${target.value}`;

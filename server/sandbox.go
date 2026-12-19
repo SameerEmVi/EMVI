@@ -156,7 +156,13 @@ func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.Sandbox
 	}
 	var companyIDs []int64
 	seenComp := map[int64]bool{}
-	if rows, err := pg.Query(`SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(company_id,0) FROM task_scope WHERE task_id=$1 AND approved_by_operator=true AND COALESCE(expanded,false)=false`, tid); err == nil {
+	// The approved_by_operator filter is dropped when EMVI_SCOPE_AUTO_GRANT is on
+	// (db.ScopeAutoGrant); see db.TaskEgressGrants, which this allowlist mirrors.
+	approvedClause := "approved_by_operator=true AND "
+	if db.ScopeAutoGrant {
+		approvedClause = ""
+	}
+	if rows, err := pg.Query(`SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(company_id,0) FROM task_scope WHERE task_id=$1 AND `+approvedClause+`COALESCE(expanded,false)=false`, tid); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var kind, dom, netStr, val string

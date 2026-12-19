@@ -33,6 +33,10 @@ type TaskScope struct {
 	Reason             string `json:"reason,omitempty"`
 	Expanded           bool   `json:"expanded,omitempty"`
 	ApprovedByOperator bool   `json:"approved_by_operator"`
+	// Dismissed hides a pending (unapproved) row from the operator approval
+	// banner without approving it; it grants no egress. Durable: the agent
+	// re-adding the same coverage leaves it dismissed.
+	Dismissed bool `json:"dismissed,omitempty"`
 }
 
 // stripHostPort drops a trailing :port from a host:port / ip:port / [ipv6]:port
@@ -96,7 +100,7 @@ ON CONFLICT DO NOTHING`
 INSERT INTO task_scope(task_id, kind, company_id, domain, net, value, source, reason, expanded, approved_by_operator)
 VALUES ($1,$2,$3,$4,$5::cidr,$6,$7,NULLIF($8,''),false,true)
 ON CONFLICT (task_id, kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(company_id,0), COALESCE(value,''))
-DO UPDATE SET approved_by_operator = TRUE, source = 'manual', expanded = FALSE`
+DO UPDATE SET approved_by_operator = TRUE, source = 'manual', expanded = FALSE, dismissed = FALSE`
 	}
 	var (
 		result sql.Result
@@ -194,14 +198,61 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 	return s.addScopeInternal(taskID, kind, value, reason, source, false)
 }
 
-func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source string, approvedByOperator bool) (TaskScope, error) {
-	if source == "" {
-		source = "agent"
-	}
-	ts := TaskScope{TaskID: taskID, Kind: kind, Source: source, Reason: reason, ApprovedByOperator: approvedByOperator}
+// DismissTaskScope hides a pending (unapproved) scope entry from the operator
+// approval banner without approving it: it sets dismissed=TRUE on the task's
+// matching unapproved rows. Egress is unchanged — only approved, unexpanded rows
+// grant egress — so a dismissed entry stays deny-by-default; this just stops the
+// banner from re-prompting. An already-approved row is left untouched (approval
+// wins). Returns how many rows were dismissed. Operator approval of the same
+// entry later clears the flag (see the ON CONFLICT upsert).
+func (s *AssetStore) DismissTaskScope(taskID int64, kind, value string) (int64, error) {
 	if taskID <= 0 {
-		return ts, fmt.Errorf("task_id is required")
+		return 0, fmt.Errorf("task_id is required")
 	}
+	key, err := s.parseScopeKey(kind, value)
+	if err != nil {
+		return 0, err
+	}
+	var companyVal, domainVal, netVal, valueVal any = int64(0), "", "", ""
+	if key.CompanyID != nil && *key.CompanyID > 0 {
+		companyVal = *key.CompanyID
+	}
+	if key.Domain != "" {
+		domainVal = key.Domain
+	}
+	if key.Net != "" {
+		netVal = key.Net
+	}
+	if key.Value != "" {
+		valueVal = key.Value
+	}
+	exec := func(q string, args ...any) (sql.Result, error) {
+		if s.tx != nil {
+			return s.tx.Exec(q, args...)
+		}
+		return s.db.Exec(q, args...)
+	}
+	res, err := exec(`
+UPDATE task_scope SET dismissed = TRUE
+ WHERE task_id = $1 AND kind = $2
+   AND COALESCE(company_id,0) = $3 AND COALESCE(domain,'') = $4
+   AND COALESCE(net::text,'') = $5 AND COALESCE(value,'') = $6
+   AND approved_by_operator = FALSE`,
+		taskID, key.Kind, companyVal, domainVal, netVal, valueVal)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// parseScopeKey normalizes a (kind, value) pair into the key columns of a
+// task_scope row — Kind (an ip/cidr input is classified by its mask, not its
+// textual "/"), CompanyID, Domain, Net or Value — without touching the database
+// except to resolve a company reference. It is the shared normalization behind
+// both adding a scope row and matching one (approve/dismiss), so the same input
+// always lands on the same unique-key columns.
+func (s *AssetStore) parseScopeKey(kind, value string) (TaskScope, error) {
+	ts := TaskScope{Kind: kind}
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ts, fmt.Errorf("value must not be empty")
@@ -245,15 +296,25 @@ func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source 
 		v := value
 		if !strings.Contains(v, "/") {
 			v = ipToHostCIDR(stripHostPort(v))
-			ts.Kind = "ip"
-		} else {
-			ts.Kind = "cidr"
 		}
 		if v == "" {
 			return ts, fmt.Errorf("invalid ip/cidr: %s", value)
 		}
-		if _, _, err := net.ParseCIDR(v); err != nil {
+		_, ipnet, err := net.ParseCIDR(v)
+		if err != nil {
 			return ts, fmt.Errorf("invalid ip/cidr: %s", value)
+		}
+		// Classify by the mask, not by whether the operator typed a "/": a
+		// single-host net is kind 'ip', a wider block is 'cidr' — the same split
+		// AddAutoScope/resolve use. This keeps the kind stable, so approving an
+		// auto-added single-host 'ip' row promotes THAT row in place via the
+		// ON CONFLICT (task_id, kind, net, ...) key, instead of inserting a
+		// duplicate 'cidr' row that leaves the original pending and the approval
+		// banner stuck (a /32 sent as 'ip' used to be rewritten to 'cidr').
+		if ones, bits := ipnet.Mask.Size(); ones == bits {
+			ts.Kind = "ip"
+		} else {
+			ts.Kind = "cidr"
 		}
 		ts.Net = v
 	case "icp", "keyword":
@@ -265,6 +326,26 @@ func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source 
 	default:
 		return ts, fmt.Errorf("unsupported kind: %s (company/root_domain/subdomain/ip/cidr/icp/keyword)", kind)
 	}
+	return ts, nil
+}
+
+func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source string, approvedByOperator bool) (TaskScope, error) {
+	if source == "" {
+		source = "agent"
+	}
+	ts := TaskScope{TaskID: taskID, Kind: kind, Source: source, Reason: reason, ApprovedByOperator: approvedByOperator}
+	if taskID <= 0 {
+		return ts, fmt.Errorf("task_id is required")
+	}
+	key, err := s.parseScopeKey(kind, value)
+	if err != nil {
+		return ts, err
+	}
+	ts.Kind = key.Kind
+	ts.CompanyID = key.CompanyID
+	ts.Domain = key.Domain
+	ts.Net = key.Net
+	ts.Value = key.Value
 	if source == "agent" {
 		expanded, err := s.isScopeExpansion(taskID, ts)
 		if err != nil {
@@ -401,7 +482,7 @@ func (s *AssetStore) ListTaskScope(taskID int64) ([]TaskScope, error) {
 	rows, err := s.db.Query(`
 SELECT ts.id, ts.kind, COALESCE(ts.company_id,0), COALESCE(c.name,''), COALESCE(ts.domain,''),
        COALESCE(ts.net::text,''), COALESCE(ts.value,''), ts.source, COALESCE(ts.reason,''), COALESCE(ts.expanded,false),
-       COALESCE(ts.approved_by_operator,false)
+       COALESCE(ts.approved_by_operator,false), COALESCE(ts.dismissed,false)
 FROM task_scope ts
 LEFT JOIN companies c ON c.id=ts.company_id
 WHERE ts.task_id=$1 ORDER BY ts.id`, taskID)
@@ -413,7 +494,7 @@ WHERE ts.task_id=$1 ORDER BY ts.id`, taskID)
 	for rows.Next() {
 		var t TaskScope
 		var cid int64
-		if err := rows.Scan(&t.ID, &t.Kind, &cid, &t.CompanyName, &t.Domain, &t.Net, &t.Value, &t.Source, &t.Reason, &t.Expanded, &t.ApprovedByOperator); err != nil {
+		if err := rows.Scan(&t.ID, &t.Kind, &cid, &t.CompanyName, &t.Domain, &t.Net, &t.Value, &t.Source, &t.Reason, &t.Expanded, &t.ApprovedByOperator, &t.Dismissed); err != nil {
 			return nil, err
 		}
 		t.TaskID = taskID

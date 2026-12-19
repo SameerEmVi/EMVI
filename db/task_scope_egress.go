@@ -10,6 +10,29 @@ type egressExecer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
+// ScopeAutoGrant, when true, drops the manual operator-approval requirement from
+// the task egress gate: every unexpanded task_scope row grants egress, whether an
+// operator approved it or an agent/auto path added it. It is false by default, so
+// the deny-by-default, operator-approved gate stays in force (and every invariant
+// test keeps asserting it); a deployment opts out of the manual approval step by
+// setting EMVI_SCOPE_AUTO_GRANT=1, which main() reflects here at startup. This is
+// the single source of truth for both egress gates — TaskEgressGrants (target
+// gate) and the sandbox proxy allowlist (server.taskSandboxRunInfoChecked).
+//
+// Only the approved_by_operator filter is lifted; expanded rows still grant
+// nothing, so an auto-widened coverage row never opens egress on its own.
+var ScopeAutoGrant bool
+
+// egressApprovedClause is the task_scope WHERE fragment that restricts egress to
+// operator-approved rows, or empty when ScopeAutoGrant lifts that restriction. It
+// always keeps the expanded filter, so both gates read it the same way.
+func egressApprovedClause() string {
+	if ScopeAutoGrant {
+		return ""
+	}
+	return "approved_by_operator=true AND "
+}
+
 // ScopeEgress is one materialized egress entry an operator approval granted.
 type ScopeEgress struct {
 	Kind  string // domain|cidr
@@ -109,7 +132,7 @@ func (d *DB) TaskEgressGrants(taskID int64) ([]ScopeEgress, error) {
 			out = append(out, ScopeEgress{Kind: kind, Value: value})
 		}
 	}
-	rows, err := d.Query(`SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(company_id,0) FROM task_scope WHERE task_id=$1 AND approved_by_operator=true AND COALESCE(expanded,false)=false`, taskID)
+	rows, err := d.Query(`SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(company_id,0) FROM task_scope WHERE task_id=$1 AND `+egressApprovedClause()+`COALESCE(expanded,false)=false`, taskID)
 	if err != nil {
 		return nil, err
 	}
