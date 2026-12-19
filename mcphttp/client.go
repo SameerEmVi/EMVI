@@ -102,6 +102,24 @@ func normalizeHeaders(headers map[string]string) (map[string]string, error) {
 	return out, nil
 }
 
+// applyHeaders copies configured headers onto req. Host is special-cased: in
+// net/http, req.Header.Set("Host", ...) is ignored on send (the Host header
+// comes from req.Host), so a configured Host is written to req.Host instead.
+// This lets EMVI reach an MCP server that pins Host/Origin for DNS-rebinding
+// protection — e.g. Burp Suite's MCP server, which answers 403 unless the
+// request looks same-origin to its local listener — by configuring Host and
+// Origin headers, while the client still dials the reachable URL host (the SSRF
+// dial guard checks the dialled IP, not this header).
+func applyHeaders(req *http.Request, headers map[string]string) {
+	for k, v := range headers {
+		if http.CanonicalHeaderKey(k) == "Host" {
+			req.Host = v
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+}
+
 // originKey returns the scheme, host and effective port of u, in a form two
 // URLs can be compared with. Empty means u is not an absolute http(s) URL with
 // a host.
@@ -216,9 +234,7 @@ func NewSSE(ctx context.Context, server, sseURL string, headers map[string]strin
 		return nil, err
 	}
 	req.Header.Set("Accept", "text/event-stream")
-	for k, v := range cleanHeaders {
-		req.Header.Set(k, v)
-	}
+	applyHeaders(req, cleanHeaders)
 	resp, err := hc.Do(req)
 	if err != nil {
 		cancel()
@@ -519,9 +535,7 @@ func (c *Client) Close() error {
 		return nil
 	}
 	req.Header.Set("Mcp-Session-Id", sid)
-	for k, v := range c.headers {
-		req.Header.Set(k, v)
-	}
+	applyHeaders(req, c.headers)
 	if resp, err := c.http.Do(req); err == nil {
 		resp.Body.Close()
 	}
@@ -577,9 +591,7 @@ func (c *Client) roundTrip(ctx context.Context, body rpcRequest, expectResp bool
 	if initialized && version != "" {
 		req.Header.Set("MCP-Protocol-Version", version)
 	}
-	for k, v := range c.headers {
-		req.Header.Set(k, v)
-	}
+	applyHeaders(req, c.headers)
 	if sid != "" {
 		req.Header.Set("Mcp-Session-Id", sid)
 	}
@@ -658,9 +670,7 @@ func (c *Client) legacyRoundTrip(ctx context.Context, body rpcRequest, expectRes
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	for k, v := range c.headers {
-		req.Header.Set(k, v)
-	}
+	applyHeaders(req, c.headers)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
