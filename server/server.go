@@ -891,7 +891,15 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/workspace/upload", perm.Authenticated, s.wsUpload)
 	s.handle(mux, "GET /api/tasks/{id}/scope", perm.Authenticated, s.taskScopeList)
 	s.handle(mux, "POST /api/tasks/{id}/scope", perm.Authenticated, s.taskScopeAdd)
+	s.handle(mux, "POST /api/tasks/{id}/scope/dismiss", perm.Authenticated, s.taskScopeDismiss)
 	s.handle(mux, "DELETE /api/tasks/{id}/scope/{sid}", perm.Authenticated, s.taskScopeDelete)
+	// Pentest Execution Flow: projections of the real test_executions records.
+	s.handle(mux, "GET /api/tasks/{id}/executions", perm.Authenticated, s.taskExecutions)
+	s.handle(mux, "GET /api/tasks/{id}/executions/coverage", perm.Authenticated, s.taskExecutionCoverage)
+	s.handle(mux, "GET /api/tasks/{id}/executions/timeline", perm.Authenticated, s.taskExecutionTimeline)
+	s.handle(mux, "GET /api/tasks/{id}/executions/graph", perm.Authenticated, s.taskExecutionGraph)
+	s.handle(mux, "GET /api/executions/{eid}", perm.Authenticated, s.executionDetail)
+	s.handle(mux, "GET /api/assets/{aid}/executions", perm.Authenticated, s.assetExecutions)
 	s.handle(mux, "GET /api/tasks/{id}/goals", perm.Authenticated, s.listGoals)                       // goal management: list all goals of this task
 	s.handle(mux, "POST /api/tasks/{id}/goals", perm.Authenticated, s.addGoal)                        // goal management: human-added goal (revives the task)
 	s.handle(mux, "PATCH /api/tasks/{id}/goals/{gid}", perm.Authenticated, s.editGoal)                // goal management: edit a goal (revives the task)
@@ -2388,7 +2396,10 @@ func (s *Server) taskScopeList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"scope": rows})
+	// scope_auto_grant tells the UI the manual approval step is off (every in-scope
+	// row already grants egress), so the banner renders read-only instead of
+	// prompting for approval. See db.ScopeAutoGrant / EMVI_SCOPE_AUTO_GRANT.
+	writeJSON(w, 200, map[string]any{"scope": rows, "scope_auto_grant": db.ScopeAutoGrant})
 }
 
 func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
@@ -2418,6 +2429,37 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, ts)
+}
+
+// taskScopeDismiss hides a pending (unapproved) scope entry from the approval
+// banner without approving it (operator chose "exclude"/dismiss). Egress is
+// unchanged: a dismissed row is still unapproved, so it grants nothing.
+func (s *Server) taskScopeDismiss(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	as := s.m.Assets()
+	if as == nil {
+		writeErr(w, 503, "asset store not enabled")
+		return
+	}
+	var body struct {
+		Kind  string `json:"kind"`
+		Value string `json:"value"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid JSON")
+		return
+	}
+	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
+	n, err := as.DismissTaskScope(taskID, body.Kind, body.Value)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"dismissed": n})
 }
 
 func (s *Server) taskScopeDelete(w http.ResponseWriter, r *http.Request) {

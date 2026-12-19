@@ -443,6 +443,11 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale).Scan(&out.FindingID); err != nil {
 		return nil, err
 	}
+	// Pentest Execution Flow: map this confirmed vulnerability back onto the real
+	// test executions the intent drove (vuln_found), atomically with the finding.
+	if err := LinkFindingToIntentExecutionsTx(tx, in.TaskID, in.IntentID, out.FindingID); err != nil {
+		return nil, err
+	}
 	// Register a push event in the **same transaction**: committing guarantees
 	// "finding persisted" and "push task exists" are atomic — there is no window
 	// where the commit succeeded but the event was never enqueued and the

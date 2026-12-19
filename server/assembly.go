@@ -329,8 +329,17 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		for _, t := range tools {
 			t = diagnoseBashTool(t)
 			row, known := byKey[t.Name()]
-			if !known { // MCP/skill/host tool: no row → untouched
-				out = append(out, t)
+			if !known { // MCP/skill/host/built-in tool: no row
+				// Built-in execution tools (Bash, WebFetch) carry no tools-table
+				// row, so the resolve() path never wraps them and the Pentest
+				// Execution Flow recorder never sees the real scanner/HTTP runs
+				// they perform. Meter them anyway (keeping their own description
+				// and schema) so deriveTestExecution can record those executions.
+				if isExecRecordedBuiltin(t.Name()) {
+					out = append(out, meterTool(t, pg, t.Name(), agentKey, runInfo))
+				} else {
+					out = append(out, t) // MCP/skill/host tool → untouched
+				}
 				continue
 			}
 			if !row.Enabled || !contains(row.Agents, agentKey) {

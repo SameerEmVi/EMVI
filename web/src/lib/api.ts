@@ -40,6 +40,9 @@ import type {
   DeleteTaskResult,
   Edge,
   EvidenceBodyPreview,
+  ExecGraph,
+  ExecTimelineEvent,
+  ExecutionEvidence,
   ExplorationNodePage,
   ExplorationNodeQuery,
   Finding,
@@ -96,6 +99,7 @@ import type {
   TamperHookInput,
   TamperHooksListResp,
   TamperHookVersion,
+  TargetMap,
   Task,
   TaskArchive,
   TaskArchivePage,
@@ -107,10 +111,11 @@ import type {
   TaskCredentialInput,
   TaskGoal,
   TaskLLMResolutions,
-  TargetMap,
   TaskNode,
   TaskScopeRow,
   TaskTemplate,
+  TestCoverage,
+  TestExecution,
   TokenTotal,
   TokenUsage,
   Tool,
@@ -569,14 +574,28 @@ export const api = {
     post<{ ok: boolean; enabled: boolean }>(`/tasks/${id}/intercept-rules/${ruleId}/toggle`, { enabled }),
 
   // Test scope list of this task (including scopes inherited from source tasks).
-  taskScope: (id: string) => get<{ scope: TaskScopeRow[] }>(`/tasks/${id}/scope`),
+  taskScope: (id: string) => get<{ scope: TaskScopeRow[]; scope_auto_grant?: boolean }>(`/tasks/${id}/scope`),
   // Enforced sandbox egress allowlist + recent proxy decisions of this task (degraded reads stay 200).
   taskEgress: (id: string) => get<TaskEgressView>(`/tasks/${id}/egress`),
   // Manually add one test scope row (kind=company/root_domain/subdomain/ip/cidr).
   addTaskScope: (id: string, kind: string, value: string, reason?: string) =>
     post<TaskScopeRow>(`/tasks/${id}/scope`, { kind, value, reason }),
+  // Hide a pending (unapproved) scope entry from the approval banner without approving it.
+  dismissTaskScope: (id: string, kind: string, value: string) =>
+    post<{ dismissed: number }>(`/tasks/${id}/scope/dismiss`, { kind, value }),
   // Delete one test scope row of this task.
   deleteTaskScope: (id: string, scopeId: number) => del<{ ok: boolean }>(`/tasks/${id}/scope/${scopeId}`),
+  // Pentest Execution Flow: projections of the real test_executions records.
+  taskExecutions: (id: string, filters?: Record<string, string>) => {
+    const qs = new URLSearchParams(Object.entries(filters ?? {}).filter(([, v]) => v)).toString();
+    return get<{ executions: TestExecution[]; total: number }>(`/tasks/${id}/executions${qs ? `?${qs}` : ""}`);
+  },
+  taskExecutionCoverage: (id: string) => get<TestCoverage>(`/tasks/${id}/executions/coverage`),
+  taskExecutionTimeline: (id: string) => get<{ events: ExecTimelineEvent[] }>(`/tasks/${id}/executions/timeline`),
+  taskExecutionGraph: (id: string) => get<ExecGraph>(`/tasks/${id}/executions/graph`),
+  executionDetail: (eid: number) =>
+    get<{ execution: TestExecution; evidence: ExecutionEvidence[] }>(`/executions/${eid}`),
+  assetExecutions: (aid: number) => get<{ executions: TestExecution[]; total: number }>(`/assets/${aid}/executions`),
   // Intents / facts / findings of an asset within this task (for the coverage graph node drawer).
   taskAssetRefs: (id: string, assetId: number) => get<CoverageAssetRefs>(`/tasks/${id}/asset-refs?asset_id=${assetId}`),
 

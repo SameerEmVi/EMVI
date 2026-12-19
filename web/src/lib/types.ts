@@ -376,6 +376,104 @@ export interface TaskScopeRow {
   reason?: string;
   approved_by_operator: boolean;
   expanded?: boolean; // omitted when false (json omitempty)
+  dismissed?: boolean; // operator hid this pending row from the approval banner; omitted when false
+}
+
+// ---------------------------------------------------------------------------
+// Pentest Execution Flow: projections of the real test_executions records
+// (what tools actually ran against what requests), never an agent's report.
+// ---------------------------------------------------------------------------
+export type TestExecutionStatus =
+  | "planned"
+  | "queued"
+  | "running"
+  | "completed"
+  | "vuln_found"
+  | "failed"
+  | "skipped"
+  | "blocked"
+  | "cancelled";
+
+export interface TestExecution {
+  id: number;
+  task_id: number;
+  endpoint_asset_id?: number;
+  intent_node_id?: number;
+  parent_execution_id?: number;
+  finding_id?: number;
+  agent_key?: string;
+  agent_name?: string;
+  tool_key?: string;
+  target_host?: string;
+  endpoint_url?: string;
+  http_method?: string;
+  params?: string[]; // JSON array of tested parameter names
+  phase?: string;
+  owasp_category?: string;
+  test_case_name?: string;
+  test_case_id?: string;
+  methodology?: string;
+  technique?: string;
+  payload_ref?: string; // sanitised command/invocation (auth material redacted)
+  status: TestExecutionStatus;
+  result_summary?: string;
+  started_at?: string;
+  completed_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExecutionEvidence {
+  id: number;
+  execution_id: number;
+  request_reference?: string;
+  response_reference?: string;
+  evidence_summary?: string;
+  created_at: string;
+}
+
+export interface TestCoverage {
+  total_executions: number;
+  by_status: Record<string, number>;
+  by_phase: Record<string, number>;
+  endpoints_discovered: number;
+  endpoints_tested: number;
+  vuln_found: number;
+}
+
+export interface ExecTimelineEvent {
+  at: string;
+  type: string; // test.started | test.completed | test.failed | vuln.found | test.blocked
+  execution_id: number;
+  label: string;
+  tool?: string;
+  phase?: string;
+  status: TestExecutionStatus;
+  finding_id?: number;
+}
+
+export interface ExecGraphNode {
+  id: string;
+  kind: "assessment" | "phase" | "endpoint" | "execution";
+  label: string;
+  status?: TestExecutionStatus;
+  phase?: string;
+  count?: number;
+  vuln_count?: number;
+  execution_id?: number;
+  endpoint_asset_id?: number;
+  tool?: string;
+  owasp?: string;
+}
+
+export interface ExecGraphEdge {
+  source: string;
+  target: string;
+}
+
+export interface ExecGraph {
+  nodes: ExecGraphNode[];
+  edges: ExecGraphEdge[];
 }
 
 export type CompanyScopeKind = "domain" | "ip" | "cidr" | "icp" | "keyword";
@@ -2049,4 +2147,3 @@ export interface TargetMap {
   roots: MapRoot[];
   apps?: Asset[];
 }
-
