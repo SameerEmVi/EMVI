@@ -26,14 +26,8 @@ func renderNoiseProfile(p egress.Profile) string {
 	if p.Name == "" || p.Name == "off" || p.RPS <= 0 {
 		return ""
 	}
-	rps := int(p.RPS + 0.5)
-	if rps < 1 {
-		rps = 1
-	}
-	conc := p.MaxPerHost
-	if conc < 1 {
-		conc = 1
-	}
+	rps := max(int(p.RPS+0.5), 1)
+	conc := max(p.MaxPerHost, 1)
 	// The profile's delay between requests is 1/RPS (500 ms, 200 ms, 50 ms).
 	delayMS := int((time.Second / time.Duration(rps)) / time.Millisecond)
 	delaySec := strconv.FormatFloat(1/float64(rps), 'f', -1, 64)
@@ -61,7 +55,7 @@ func renderNoiseProfile(p egress.Profile) string {
 	fmt.Fprintf(&b, "- katana: -rl %d -c %d\n", rps, conc)
 	fmt.Fprintf(&b, "- ffuf: -rate %d -t %d\n", rps, conc)
 	fmt.Fprintf(&b, "- dalfox scan: --rate-limit %d --workers %d\n", rps, conc)
-	fmt.Fprintf(&b, "- ghauri: --delay=%s --threads=1\n", delaySec)
+	fmt.Fprintf(&b, "- sqlmap: --delay=%s --threads=1\n", delaySec)
 	fmt.Fprintf(&b, "For any other tool, stay at or below %d requests per second per host, at most %s in flight, and at least %d ms between requests, using the tool's own rate or delay flag. Keep bbot within the same limits with its own rate settings, and do not enable active modules the program policy does not allow.\n", rps, inFlight, delayMS)
 	b.WriteString("Prefer passive and read-only checks; test one host at a time; do not run two scanners against the same host in parallel; on 429 or 503 stop and back off; never raise the rate to meet a deadline.\n")
 	b.WriteString("EMVI paces its own WebFetch, http custom tool and enrich traffic with this profile. With traffic capture on, Bash commands that use the capture proxy (curl, wget, python-requests) are paced too, by rate and jitter; raw scanners such as nmap and commands that bypass the proxy are not. These flags remain the brake: do not rely on the proxy.\n")

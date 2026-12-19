@@ -8,11 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/SameerEmVi/emvi/db"
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/SameerEmVi/emvi/db"
 )
 
 // scanMaxFileBytes caps the scanner output file read by ingest_scan_output.
@@ -38,10 +39,8 @@ func openScanOutputFromWorkRoot(w *workRoot, path string) (*os.File, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("path is required")
 	}
-	for _, el := range strings.Split(filepath.ToSlash(path), "/") {
-		if el == ".." {
-			return nil, errors.New("path must not contain ..")
-		}
+	if slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..") {
+		return nil, errors.New("path must not contain ..")
 	}
 	rel, err := w.rel(path)
 	if err != nil {

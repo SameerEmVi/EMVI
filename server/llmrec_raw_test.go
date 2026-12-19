@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/transcript"
 	"github.com/SameerEmVi/emvi/agent"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/llmrec"
+	"github.com/Autumn-27/norma/llm"
+	"github.com/Autumn-27/norma/transcript"
 )
 
 // Full chain against a real PG: Recorder → norma provider → capturing transport

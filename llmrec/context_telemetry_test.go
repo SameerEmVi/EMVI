@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SameerEmVi/emvi/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/SameerEmVi/emvi/db"
 )
 
 type syntheticTelemetryProvider struct {

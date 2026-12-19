@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // ingest_scan_output (PG): an nmap file writes its assets through insert_assets

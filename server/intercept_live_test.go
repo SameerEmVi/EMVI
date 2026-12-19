@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/agent"
 	"github.com/SameerEmVi/emvi/db"
 	"github.com/SameerEmVi/emvi/intercept"
+	"github.com/Autumn-27/norma/llm"
 )
 
 // Opt-in model regression: sends synthetic review inputs only, never executes

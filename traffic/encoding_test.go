@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -141,5 +142,111 @@ func TestIndexBodySkipsBinaryContentType(t *testing.T) {
 	h := http.Header{"Content-Encoding": {"gzip"}, "Content-Type": {"image/png"}}
 	if text, ok := indexBody(h, buf.Bytes()); ok || text != "" {
 		t.Fatalf("indexBody on an image/png body = (%q, %v), want (\"\", false)", text, ok)
+	}
+}
+
+// TestTrafficGetShowsDecodedResponse keeps traffic_get readable for a capture
+// that body search found through its decoded text.
+func TestTrafficGetShowsDecodedResponse(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	io.WriteString(gz, compressedPage)
+	for i := range 64 {
+		fmt.Fprintf(gz, "row %d\n", i)
+	}
+	gz.Close()
+
+	tr, _ := openTraffic(t)
+	f := newFlow("api.example.com", "GET", "/passwd", nil, buf.Bytes())
+	f.Response.Header.Set("Content-Type", "text/html")
+	f.Response.Header.Set("Content-Encoding", "gzip")
+	tr.record(f)
+	hits, err := tr.query("api.example.com", "", "root:x:0", 0, 10)
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("body search: %d rows, err=%v; want 1", len(hits), err)
+	}
+	out := toolText(t, tr, "traffic_get", `{"id":"`+hits[0].ID+`"}`)
+	if !strings.Contains(out, "root:x:0:0:root") {
+		t.Fatalf("traffic_get does not show the decoded body:\n%s", out)
+	}
+}
+
+// A gzip body with a bad checksum still yields the text that decoded.
+func TestDecodeBodyKeepsTextOnBadGzipChecksum(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	io.WriteString(gz, compressedPage)
+	gz.Close()
+	b := buf.Bytes()
+	b[len(b)-8] ^= 0xff
+	out, ok := decodeBody(http.Header{"Content-Encoding": {"gzip"}}, b, maxIndexBody)
+	if !ok || string(out) != compressedPage {
+		t.Fatalf("decodeBody on a bad gzip checksum = (%q, %v), want the decoded text", out, ok)
+	}
+}
+
+// decodedResponse reads only the response side, so a spilled request body is
+// never loaded, and its loss does not hide the decoded response.
+func TestDecodedResponseSkipsRequestBlob(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	io.WriteString(gz, compressedPage)
+	gz.Close()
+
+	tr, _ := openTraffic(t)
+	f := newFlow("api.example.com", "POST", "/upload", bytes.Repeat([]byte("a"), maxInlineBody+1), buf.Bytes())
+	f.Response.Header.Set("Content-Type", "text/html")
+	f.Response.Header.Set("Content-Encoding", "gzip")
+	tr.record(f)
+	id := onlyExchangeID(t, tr)
+
+	var reqBlob string
+	if err := tr.db.QueryRow(`SELECT req_blob FROM exchange_bodies WHERE id=?`, id).Scan(&reqBlob); err != nil || reqBlob == "" {
+		t.Fatalf("test needs a spilled request body: blob=%q err=%v", reqBlob, err)
+	}
+	p, err := tr.blobPath(reqBlob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+
+	head, body, ok := tr.decodedResponse(id)
+	if !ok || string(body) != compressedPage || !strings.Contains(head, "Content-Encoding: gzip") {
+		t.Fatalf("decodedResponse = (%q, %q, %v), want the decoded page", head, body, ok)
+	}
+}
+
+func TestDecodedResponseSkipsUnencoded(t *testing.T) {
+	tr, _ := openTraffic(t)
+	f := newFlow("api.example.com", "GET", "/plain", nil, []byte(compressedPage))
+	f.Response.Header.Set("Content-Type", "text/html")
+	tr.record(f)
+	if _, _, ok := tr.decodedResponse(onlyExchangeID(t, tr)); ok {
+		t.Fatal("decodedResponse on an unencoded body returned ok=true")
+	}
+}
+
+// A compressed PDF often has no NUL in its first 512 bytes, so the content
+// type, not the NUL check, has to keep traffic_get from showing it as text.
+func TestTrafficGetKeepsCompressedPDFEncoded(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	io.WriteString(gz, "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+	gz.Close()
+
+	tr, _ := openTraffic(t)
+	f := newFlow("api.example.com", "GET", "/doc.pdf", nil, buf.Bytes())
+	f.Response.Header.Set("Content-Type", "application/pdf")
+	f.Response.Header.Set("Content-Encoding", "gzip")
+	tr.record(f)
+	id := onlyExchangeID(t, tr)
+
+	if _, _, ok := tr.decodedResponse(id); ok {
+		t.Fatal("decodedResponse on an application/pdf body returned ok=true")
+	}
+	if out := toolText(t, tr, "traffic_get", `{"id":"`+id+`"}`); strings.Contains(out, "decoded from its Content-Encoding") {
+		t.Fatalf("traffic_get decoded an application/pdf body:\n%s", out)
 	}
 }

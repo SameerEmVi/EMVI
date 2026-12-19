@@ -414,6 +414,10 @@ func RecordFindingTx(ctx context.Context, tx *sql.Tx, in RecordFindingInput, pre
 			return nil, errors.New("intent_id must be an intent of this task (intents of associated tasks are read-only)")
 		}
 	}
+	// The severity comes from the model as free text. Store the canonical level
+	// ("High" -> "high"): the severity counters and the min_severity filter of
+	// the notification channels compare it exactly.
+	in.Severity = strings.ToLower(strings.TrimSpace(in.Severity))
 	payload, _ := json.Marshal(map[string]any{"vulnclass": in.VulnClass, "name": in.Name, "severity": in.Severity, "summary": in.Summary, "evidence": map[string]any{"by": in.Worker, "poc": in.Evidence}})
 	out := &RecordedFinding{}
 	if err := tx.QueryRow(`INSERT INTO exploration_nodes(exploration_id,kind,payload,priority,state,origin)
@@ -437,6 +441,11 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 	raw, _ := json.Marshal(assets)
 	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale)
 VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale).Scan(&out.FindingID); err != nil {
+		return nil, err
+	}
+	// Pentest Execution Flow: map this confirmed vulnerability back onto the real
+	// test executions the intent drove (vuln_found), atomically with the finding.
+	if err := LinkFindingToIntentExecutionsTx(tx, in.TaskID, in.IntentID, out.FindingID); err != nil {
 		return nil, err
 	}
 	// Register a push event in the **same transaction**: committing guarantees
@@ -631,10 +640,8 @@ ORDER BY b.position, b.id`, findingID)
 	}
 
 	hostMatchesFinding := func(snapHost string) bool {
-		for _, h := range assetHosts {
-			if snapHost == h {
-				return true
-			}
+		if slices.Contains(assetHosts, snapHost) {
+			return true
 		}
 		for _, rd := range assetRootDomains {
 			if snapHost == rd || strings.HasSuffix(snapHost, "."+rd) {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"iter"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/SameerEmVi/emvi/sidequestion"
+	"github.com/Autumn-27/norma/llm"
 )
 
 // noaRequestOverhead covers request framing the input estimate does not count.

@@ -39,7 +39,7 @@ func TestRenderNoiseProfileTable(t *testing.T) {
 			fmt.Sprintf("- katana: -rl %d -c %d", c.rps, c.conc),
 			fmt.Sprintf("- ffuf: -rate %d -t %d", c.rps, c.conc),
 			fmt.Sprintf("- dalfox scan: --rate-limit %d --workers %d", c.rps, c.conc),
-			fmt.Sprintf("- ghauri: --delay=%s --threads=1", c.sql),
+			fmt.Sprintf("- sqlmap: --delay=%s --threads=1", c.sql),
 			fmt.Sprintf("at least %d ms between requests", c.delay),
 			"EMVI paces its own WebFetch, http custom tool and enrich traffic with this profile. With traffic capture on, Bash commands that use the capture proxy (curl, wget, python-requests) are paced too, by rate and jitter; raw scanners such as nmap and commands that bypass the proxy are not. These flags remain the brake: do not rely on the proxy.",
 		} {

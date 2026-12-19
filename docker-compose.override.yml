@@ -17,6 +17,31 @@ services:
       - emvi-keys:/app/keys
       - emvi-skills:/app/skills
 
+  # The runner spawns the per-task worker/egress containers and bind-mounts the
+  # task workspace into them. By default it uses the host bind ./data/tasks, but
+  # on Docker Desktop the panel writes intent dirs into the emvi-data named
+  # volume instead (above), so the two diverge: the worker's /workspace points at
+  # an empty host dir and every Bash command dies at `chdir /workspace/iNNN`
+  # (exit 127). Mount the SAME named volume (subpath) into the runner so its
+  # local task dir matches the panel's, and give it the volume's absolute host
+  # path so the worker bind mounts resolve into that same storage
+  # (resolveHostWorkspaceRoot returns an absolute HostWorkspaceRoot verbatim).
+  emvi-runner:
+    volumes:
+      - type: volume
+        source: emvi-data
+        target: /app/data/tasks
+        volume:
+          subpath: tasks
+      - type: volume
+        source: emvi-data
+        target: /app/data/egress-audit
+        volume:
+          subpath: egress-audit
+    environment:
+      EMVI_HOST_WORKSPACE_ROOT: /var/lib/docker/volumes/emvi_emvi-data/_data/tasks
+      EMVI_HOST_AUDIT_ROOT: /var/lib/docker/volumes/emvi_emvi-data/_data/egress-audit
+
 volumes:
   emvi-data:
   emvi-keys:

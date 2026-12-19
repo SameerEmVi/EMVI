@@ -5,26 +5,18 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/SameerEmVi/emvi/db"
+	"github.com/SameerEmVi/emvi/guard"
+	"github.com/SameerEmVi/emvi/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
 	"github.com/Autumn-27/norma/tool"
-	"github.com/SameerEmVi/emvi/db"
-	"github.com/SameerEmVi/emvi/guard"
-	"github.com/SameerEmVi/emvi/intercept"
 )
 
 // Exercise the actual SDK event -> hook -> execution -> result path. No real
 // model or command is used; the probe tool only returns a fixed string.
 func TestCaptureApprovalLifecycle(t *testing.T) {
-	// Known failure with a freshly seeded database (SameerEmVi/EMVI#9). Repro:
-	//   EMVI_PG_DSN=postgres://emvi:testpass@localhost:5432/emvitest_agent \
-	//     go test ./agent -run TestCaptureApprovalLifecycle -count=1 -v
-	// The checks after ListTaskIntercepts / GetInterceptDetail and the
-	// "unexpected review" t.Fatalf below fail before any other test has seeded
-	// intercept state. Keep this skipped until the fresh-DB setup is fixed;
-	// do not simply delete the skip.
-	t.Skip("known failure with a fresh database; repro and failing assertion documented above; SameerEmVi/EMVI#9")
 	dsn, _, err := db.DSN()
 	if err != nil {
 		db.SkipPGUnavailable(t, err)

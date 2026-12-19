@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 const bbotConfinedSecret = "TOPSECRET-bbot-ingest"

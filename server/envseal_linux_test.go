@@ -50,9 +50,9 @@ func TestSealedEnvironmentHandoff(t *testing.T) {
 		return
 	}
 	want := map[string]string{
-		"EMVI_PG_DSN":       "postgres://emvi:p@ss@db.internal/emvi?sslmode=disable\nsecond line\twith tab",
-		"EMVI_PG_PASSWORD":  "p/ss w@rd?#%",
-		"EMVI_SECRET_KEY":   "",
+		"EMVI_PG_DSN":      "postgres://emvi:p@ss@db.internal/emvi?sslmode=disable\nsecond line\twith tab",
+		"EMVI_PG_PASSWORD": "p/ss w@rd?#%",
+		"EMVI_SECRET_KEY":  "",
 		"ANTHROPIC_API_KEY": "sk-ant-test",
 		"OPENAI_API_KEY":    "=leading-equals",
 		// The Bedrock gateway reads a bearer token and supports multiline headers.
@@ -93,7 +93,7 @@ func TestSealedEnvironmentHandoff(t *testing.T) {
 	got := map[string]string{}
 	seen := map[string]bool{}
 	done := false
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		if !strings.HasPrefix(line, "SEAL ") {
 			continue
 		}

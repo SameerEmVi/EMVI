@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"sort"
 
-	actool "github.com/Autumn-27/norma/tool"
 	"github.com/SameerEmVi/emvi/db"
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // digestMemberEntry builds the compact per-member view expand_digest returns —

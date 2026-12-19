@@ -44,7 +44,7 @@ const (
 	DefaultHARMaxExportJSONBytes int64 = 31 << 20
 
 	maxHARImportErrors = 50
-	maxEmviIDLen       = 128
+	maxEmviIDLen      = 128
 )
 
 // ErrInvalidHAR marks a malformed or unsupported HAR document (mapped to HTTP 400).
@@ -87,7 +87,7 @@ type HAREntry struct {
 	Response        HARResponse `json:"response"`
 	Cache           HARCache    `json:"cache"`
 	Timings         HARTimings  `json:"timings"`
-	EmviExchangeID  string      `json:"_emviExchangeId,omitempty"`
+	EmviExchangeID string      `json:"_emviExchangeId,omitempty"`
 }
 
 type HARRequest struct {
@@ -802,7 +802,7 @@ func (t *Traffic) ExportHAR(f PageQuery, opts HARExportOptions) (HAR, HARExportM
 			Response:        harResp,
 			Cache:           HARCache{},
 			Timings:         HARTimings{Send: -1, Wait: -1, Receive: -1},
-			EmviExchangeID:  r.id,
+			EmviExchangeID: r.id,
 		}
 
 		entryJSON, err := json.Marshal(entry)
@@ -885,11 +885,11 @@ FROM exchange_bodies WHERE id=?`, id).Scan(&reqHead, &reqBody, &reqBlob, &respHe
 }
 
 func splitLegacyHTTP(raw []byte) (string, []byte) {
-	if idx := bytes.Index(raw, []byte("\r\n\r\n")); idx >= 0 {
-		return string(raw[:idx]), raw[idx+4:]
+	if before, after, ok := bytes.Cut(raw, []byte("\r\n\r\n")); ok {
+		return string(before), after
 	}
-	if idx := bytes.Index(raw, []byte("\n\n")); idx >= 0 {
-		return string(raw[:idx]), raw[idx+2:]
+	if before, after, ok := bytes.Cut(raw, []byte("\n\n")); ok {
+		return string(before), after
 	}
 	return string(raw), nil
 }

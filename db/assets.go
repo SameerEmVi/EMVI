@@ -506,7 +506,7 @@ func (s *AssetStore) UpsertSubdomain(req UpsertSubdomainReq) (id int64, err erro
 	var ipStr string // first valid IP, used for the subdomain row itself
 	if req.RecordType == "A" || req.RecordType == "AAAA" {
 		for _, rv := range req.RecordValue {
-			for _, part := range strings.Split(rv, ",") {
+			for part := range strings.SplitSeq(rv, ",") {
 				candidate := strings.TrimSpace(part)
 				if candidate == "" || net.ParseIP(candidate) == nil {
 					continue
@@ -1080,6 +1080,25 @@ RETURNING id`,
 		_, _ = s.UpsertIP(UpsertIPReq{IP: req.IP, TaskID: req.TaskID})
 	}
 	return id, nil
+}
+
+// SetEndpointProbe records the HTTP response code and body size observed when an
+// endpoint asset was probed. It is scoped to type='endpoint' so a stray id can
+// never overwrite a service/subdomain row's probe fields, and refreshes last_seen
+// so a probed endpoint sorts as freshly observed. A nil value leaves that column
+// untouched (COALESCE), so a partial probe never clobbers a prior reading.
+func (s *AssetStore) SetEndpointProbe(id int64, statusCode *int, contentLength *int64) error {
+	if id <= 0 {
+		return nil
+	}
+	_, err := s.db.Exec(`
+UPDATE assets SET
+    status_code    = COALESCE($2, status_code),
+    content_length = COALESCE($3, content_length),
+    last_seen      = now()
+WHERE id = $1 AND type = 'endpoint'`,
+		id, statusCode, contentLength)
+	return err
 }
 
 // =====================================================================

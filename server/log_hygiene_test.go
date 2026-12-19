@@ -263,7 +263,7 @@ func TestMaskURLCredentials(t *testing.T) {
 		"plain line, no URL":                                  "plain line, no URL",
 		"proxy http://user:pass@proxy.test:3128 attached":     "proxy http://user:xxxxx@proxy.test:3128 attached",
 		`global proxy "socks5://u:p@h:1080" invalid`:          `global proxy "socks5://u:xxxxx@h:1080" invalid`,
-		"dsn postgres://emvi:pw@/db?host=/tmp/sock":           "dsn postgres://emvi:xxxxx@/db?host=/tmp/sock",
+		"dsn postgres://emvi:pw@/db?host=/tmp/sock":          "dsn postgres://emvi:xxxxx@/db?host=/tmp/sock",
 		"a password with @ and : http://user:p@ss:w0rd@h:1/x": "a password with @ and : http://user:xxxxx@h:1/x",
 		"two http://a:b@h1 and https://c:d@h2/p":              "two http://a:xxxxx@h1 and https://c:xxxxx@h2/p",
 		"an empty user http://:secret@h:1":                    "an empty user http://:xxxxx@h:1",
@@ -314,8 +314,7 @@ func TestLogsHistoryMasksCredentialsInOldRows(t *testing.T) {
 	}
 
 	sink := &logSinkT{cap: 3000, subs: map[chan LogLine]struct{}{}, out: &lockedBuffer{}}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	sink.SetDB(ctx, m.pg)
 	if got := sinkText(sink); strings.Contains(got, password) || !strings.Contains(got, "http://olduser:xxxxx@old.test:3128") {
 		t.Errorf("restored ring: want the old row with its password masked; password present=%v", strings.Contains(got, password))

@@ -166,7 +166,7 @@ func TestRewriteRulesCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, col := range []string{matchers, actions} {
-		if !strings.Contains(col, `"__artex_enc"`) || strings.Contains(col, "rwapi-plain") || strings.Contains(col, "example") {
+		if !strings.Contains(col, `"__emvi_enc"`) || strings.Contains(col, "rwapi-plain") || strings.Contains(col, "example") {
 			t.Fatalf("column not sealed at rest: %s", col)
 		}
 	}
@@ -421,7 +421,7 @@ func TestRewriteRulesLimits(t *testing.T) {
 		return fmt.Sprintf(`{"name":"t-rwapi-limit-%03d","phase":"response","actions":[{"type":"set_header","name":"X-A","value":"v"}]}`, i)
 	}
 	var ids []int64
-	for i := 0; i < db.MaxTrafficRewriteRules; i++ {
+	for i := range db.MaxTrafficRewriteRules {
 		ids = append(ids, decodeRewriteRuleJSON(t, request(true, "POST", rewriteAPI, body(i))).ID)
 	}
 	if resp := request(true, "POST", rewriteAPI, body(100)); resp.Code != 400 || !strings.Contains(resp.Body.String(), "100") {
