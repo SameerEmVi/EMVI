@@ -2199,8 +2199,25 @@ export interface ProxyHealthCheck {
   failure_reason: string;
 }
 
+// ProxyEgressState mirrors the guard states in proxy_egress_guard.go.
+export type ProxyEgressState = "none" | "unmanaged" | "healthy" | "degraded" | "halted";
+
+// ProxyEgressStatus is the active egress proxy's last liveness assessment.
+export interface ProxyEgressStatus {
+  state: ProxyEgressState;
+  entry_id?: number;
+  label?: string;
+  egress_ip?: string;
+  latency_ms?: number;
+  fail_streak: number;
+  last_checked_at?: string;
+  last_ok_at?: string;
+  message?: string;
+}
+
 export interface ProxyHealthOverview {
   total: number;
+  active_egress: ProxyEgressStatus;
   by_status: Record<ProxyStatus, number>;
   sources: ProxySource[];
 }

@@ -529,8 +529,15 @@ func (s *Server) proxyHealthOverview(w http.ResponseWriter, r *http.Request) {
 	for _, src := range sources {
 		srcOut = append(srcOut, proxySourceToDTO(src))
 	}
+	var activeEgress proxyEgressStatus
+	if s.proxyGuard != nil {
+		activeEgress = s.proxyGuard.snapshot()
+	} else {
+		activeEgress = proxyEgressStatus{State: proxyEgressNone}
+	}
 	writeJSON(w, 200, map[string]any{
-		"total": total,
+		"total":         total,
+		"active_egress": activeEgress,
 		"by_status": map[string]int{
 			proxyhub.StatusPending:     counts[proxyhub.StatusPending],
 			proxyhub.StatusValidating:  counts[proxyhub.StatusValidating],

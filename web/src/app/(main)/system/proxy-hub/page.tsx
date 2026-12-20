@@ -25,7 +25,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
-import type { ProxyCandidate, ProxyHealthCheck, ProxyHealthOverview, ProxySource, ProxyStatus } from "@/lib/types";
+import type {
+  ProxyCandidate,
+  ProxyEgressState,
+  ProxyEgressStatus,
+  ProxyHealthCheck,
+  ProxyHealthOverview,
+  ProxySource,
+  ProxyStatus,
+} from "@/lib/types";
 
 const STATUS_VARIANT: Record<ProxyStatus, "default" | "secondary" | "destructive" | "outline"> = {
   healthy: "default",
@@ -279,6 +287,7 @@ export default function ProxyHubPage() {
 
         {/* --- Overview --- */}
         <TabsContent value="overview" className="flex flex-col gap-4">
+          <ActiveEgressCard eg={overview?.active_egress} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <StatCard label={t("Total")} value={overview?.total ?? 0} />
             <StatCard label={t("Healthy")} value={stats?.healthy ?? 0} tone="good" />
@@ -689,6 +698,46 @@ export default function ProxyHubPage() {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function ActiveEgressCard({ eg }: { eg?: ProxyEgressStatus }) {
+  if (!eg) return null;
+  const map: Record<ProxyEgressState, { label: string; cls: string; dot: string }> = {
+    healthy: { label: t("Healthy"), cls: "border-emerald-500/40 bg-emerald-500/10", dot: "bg-emerald-500" },
+    degraded: { label: t("Degraded"), cls: "border-amber-500/40 bg-amber-500/10", dot: "bg-amber-500" },
+    halted: { label: t("Halted"), cls: "border-red-500/50 bg-red-500/10", dot: "bg-red-500" },
+    unmanaged: { label: t("Not guarded"), cls: "border-border bg-muted/30", dot: "bg-muted-foreground" },
+    none: { label: t("Direct (no proxy)"), cls: "border-border bg-muted/30", dot: "bg-muted-foreground" },
+  };
+  const m = map[eg.state] ?? map.none;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border p-3 text-sm ${m.cls}`}>
+      <div className="flex items-center gap-2 font-medium">
+        <span className={`inline-block size-2 rounded-full ${m.dot}`} />
+        {t("Active egress proxy")}: {m.label}
+      </div>
+      {eg.label && <span className="text-muted-foreground font-mono text-xs">{eg.label}</span>}
+      {eg.state === "healthy" && eg.egress_ip && (
+        <span className="text-muted-foreground font-mono text-xs">
+          {t("egress")} {eg.egress_ip}
+          {eg.latency_ms ? ` · ${eg.latency_ms} ms` : ""}
+        </span>
+      )}
+      {eg.state === "degraded" && (
+        <span className="text-muted-foreground text-xs">
+          {t("{streak} failed probe(s)", { streak: eg.fail_streak })}
+        </span>
+      )}
+      {eg.message && (eg.state === "halted" || eg.state === "unmanaged" || eg.state === "none") && (
+        <span className="text-muted-foreground text-xs">{eg.message}</span>
+      )}
+      {eg.last_checked_at && (
+        <span className="text-muted-foreground ml-auto text-xs">
+          {t("Last checked")} {fmtTime(eg.last_checked_at)}
+        </span>
+      )}
     </div>
   );
 }

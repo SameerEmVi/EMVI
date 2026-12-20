@@ -65,6 +65,11 @@ type Server struct {
 
 	chatBridges *chatBridgeRunner // inbound chat bridges (issue #5); nil without PostgreSQL
 
+	// proxyGuard watches the active promoted egress proxy's liveness and fails
+	// over / halts fail-closed when it dies (proxy_egress_guard.go). nil until
+	// the Proxy Hub scheduler is started (e.g. in tests without it).
+	proxyGuard *proxyEgressGuard
+
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).
 	browser                  *sharedBrowser
@@ -331,6 +336,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		// Proxy Hub: fetch configured proxy-list sources, validate candidates through a bounded
 		// pool, and keep the inventory's health fresh. Independent of the agent path; a candidate
 		// being healthy never grants it routing — that stays gated by operator assignment and scope.
+		// The same loop runs the egress guard: it probes the active promoted proxy each tick and
+		// fails over (or halts fail-closed) if it dies, so the tool never attacks through a dead proxy.
+		s.proxyGuard = newProxyEgressGuard()
 		go newProxyHubScheduler(s).Run(s.ctx)
 		// Inbound chat bridges: an operator drives EMVI from a chat app. Off until a bridge is enabled,
 		// and only allowlisted chats are served; long polling only, so no inbound port is opened.

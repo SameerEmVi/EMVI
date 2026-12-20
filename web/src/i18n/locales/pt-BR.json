@@ -2917,5 +2917,11 @@
   "Promoted and activated as the global egress proxy": "Promovido e ativado como proxy de saída global",
   "Added to the egress proxy pool (not active)": "Adicionado ao pool de proxies de saída (inativo)",
   "Added to the egress pool but not activated: {error}": "Adicionado ao pool de saída, mas não ativado: {error}",
-  "Promote failed: {error}": "Falha ao promover: {error}"
+  "Promote failed: {error}": "Falha ao promover: {error}",
+  "Active egress proxy": "Proxy de saída ativo",
+  "Degraded": "Degradado",
+  "Halted": "Interrompido",
+  "Not guarded": "Não monitorado",
+  "Direct (no proxy)": "Direto (sem proxy)",
+  "{streak} failed probe(s)": "{streak} sondagem(ns) com falha"
 }

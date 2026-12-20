@@ -2917,5 +2917,11 @@
   "Promoted and activated as the global egress proxy": "Genel çıkış proxy'si olarak yükseltildi ve etkinleştirildi",
   "Added to the egress proxy pool (not active)": "Çıkış proxy havuzuna eklendi (etkin değil)",
   "Added to the egress pool but not activated: {error}": "Çıkış havuzuna eklendi ancak etkinleştirilmedi: {error}",
-  "Promote failed: {error}": "Yükseltme başarısız: {error}"
+  "Promote failed: {error}": "Yükseltme başarısız: {error}",
+  "Active egress proxy": "Etkin çıkış proxy'si",
+  "Degraded": "Bozulmuş",
+  "Halted": "Durduruldu",
+  "Not guarded": "Korunmuyor",
+  "Direct (no proxy)": "Doğrudan (proxy yok)",
+  "{streak} failed probe(s)": "{streak} başarısız yoklama"
 }

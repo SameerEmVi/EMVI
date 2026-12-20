@@ -2917,5 +2917,11 @@
   "Promoted and activated as the global egress proxy": "已提升并启用为全局出口代理",
   "Added to the egress proxy pool (not active)": "已添加到出口代理池（未启用）",
   "Added to the egress pool but not activated: {error}": "已添加到出口池但未启用：{error}",
-  "Promote failed: {error}": "提升失败：{error}"
+  "Promote failed: {error}": "提升失败：{error}",
+  "Active egress proxy": "活动出口代理",
+  "Degraded": "降级",
+  "Halted": "已停止",
+  "Not guarded": "未守护",
+  "Direct (no proxy)": "直连（无代理）",
+  "{streak} failed probe(s)": "{streak} 次探测失败"
 }

@@ -70,6 +70,11 @@ func (p *proxyHubScheduler) seedDefaultSource() {
 }
 
 func (p *proxyHubScheduler) step(ctx context.Context) {
+	// Guard the active egress proxy first, so a dead one is caught (and failed
+	// over / halted) before the heavier inventory work on this tick.
+	if p.s.proxyGuard != nil {
+		p.s.proxyGuard.run(ctx, p.s)
+	}
 	p.refreshDueSources(ctx)
 	p.validateBatch(ctx)
 	if n, err := p.pg.MarkStaleProxyCandidates(proxyhub.DefaultStaleThreshold); err == nil && n > 0 {

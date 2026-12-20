@@ -2917,5 +2917,11 @@
   "Promoted and activated as the global egress proxy": "Đã thăng cấp và kích hoạt làm proxy egress toàn cục",
   "Added to the egress proxy pool (not active)": "Đã thêm vào pool proxy egress (chưa hoạt động)",
   "Added to the egress pool but not activated: {error}": "Đã thêm vào pool egress nhưng chưa kích hoạt: {error}",
-  "Promote failed: {error}": "Thăng cấp thất bại: {error}"
+  "Promote failed: {error}": "Thăng cấp thất bại: {error}",
+  "Active egress proxy": "Proxy egress đang hoạt động",
+  "Degraded": "Suy giảm",
+  "Halted": "Đã dừng",
+  "Not guarded": "Không được bảo vệ",
+  "Direct (no proxy)": "Trực tiếp (không proxy)",
+  "{streak} failed probe(s)": "{streak} lần thăm dò lỗi"
 }
