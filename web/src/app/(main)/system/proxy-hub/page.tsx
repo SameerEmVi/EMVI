@@ -31,6 +31,7 @@ import type {
   ProxyEgressStatus,
   ProxyHealthCheck,
   ProxyHealthOverview,
+  ProxyPoolEntry,
   ProxySource,
   ProxyStatus,
 } from "@/lib/types";
@@ -80,6 +81,9 @@ export default function ProxyHubPage() {
   const [loadingInv, setLoadingInv] = React.useState(false);
   const [busy, setBusy] = React.useState<Record<number, boolean>>({});
 
+  // Egress pool (promoted proxies; one may be the active global egress proxy)
+  const [pool, setPool] = React.useState<ProxyPoolEntry[]>([]);
+
   // Candidate detail dialog
   const [detail, setDetail] = React.useState<{ candidate: ProxyCandidate; checks: ProxyHealthCheck[] } | null>(null);
   const [promoteActivate, setPromoteActivate] = React.useState(false);
@@ -108,12 +112,22 @@ export default function ProxyHubPage() {
       .finally(() => setLoadingInv(false));
   }, [filter.status, filter.scheme, filter.search]);
 
+  const loadPool = React.useCallback(() => {
+    api
+      .proxyPool()
+      .then(setPool)
+      .catch((e) => console.error("Failed to load egress pool:", e));
+  }, []);
+
   React.useEffect(() => {
     loadOverview();
   }, [loadOverview]);
   React.useEffect(() => {
     loadInventory();
   }, [loadInventory]);
+  React.useEffect(() => {
+    loadPool();
+  }, [loadPool]);
 
   const sources = overview?.sources ?? [];
 
@@ -163,10 +177,52 @@ export default function ProxyHubPage() {
       } else {
         toast.success(t("Added to the egress proxy pool (not active)"));
       }
+      loadPool();
+      loadOverview();
     } catch (e) {
       toast.error(t("Promote failed: {error}", { error: (e as Error).message }));
     } finally {
       setBusyFor(c.id, false);
+    }
+  }
+
+  async function activatePoolEntry(e: ProxyPoolEntry) {
+    setBusyFor(e.id, true);
+    try {
+      await api.activateProxyPoolEntry(e.id);
+      toast.success(t("Activated as the global egress proxy"));
+      loadPool();
+      loadOverview();
+    } catch (err) {
+      toast.error(t("Activation failed: {error}", { error: (err as Error).message }));
+    } finally {
+      setBusyFor(e.id, false);
+    }
+  }
+
+  async function togglePoolEntry(e: ProxyPoolEntry) {
+    setBusyFor(e.id, true);
+    try {
+      await api.setProxyPoolEnabled(e.id, !e.enabled);
+      loadPool();
+    } catch (err) {
+      toast.error(t("Operation failed: {error}", { error: (err as Error).message }));
+    } finally {
+      setBusyFor(e.id, false);
+    }
+  }
+
+  async function deletePoolEntry(e: ProxyPoolEntry) {
+    setBusyFor(e.id, true);
+    try {
+      await api.deleteProxyPoolEntry(e.id);
+      toast.success(t("Removed from the egress pool"));
+      loadPool();
+      loadOverview();
+    } catch (err) {
+      toast.error(t("Delete failed: {error}", { error: (err as Error).message }));
+    } finally {
+      setBusyFor(e.id, false);
     }
   }
 
@@ -279,6 +335,9 @@ export default function ProxyHubPage() {
           <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
           <TabsTrigger value="inventory">
             {t("Inventory")} {overview ? `(${overview.total})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="pool">
+            {t("Egress Pool")} ({pool.length})
           </TabsTrigger>
           <TabsTrigger value="sources">
             {t("Sources")} ({sources.length})
@@ -484,6 +543,93 @@ export default function ProxyHubPage() {
                           )}
                           <Button size="sm" variant="ghost" disabled={busy[c.id]} onClick={() => toggleCandidate(c)}>
                             {c.status === "disabled" ? t("Enable") : t("Disable")}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        {/* --- Egress Pool --- */}
+        <TabsContent value="pool" className="flex flex-col gap-4">
+          <ActiveEgressCard eg={overview?.active_egress} />
+          <p className="text-muted-foreground text-sm">
+            {t(
+              "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.",
+            )}
+          </p>
+          <div className="overflow-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("Label")}</TableHead>
+                  <TableHead>{t("Address")}</TableHead>
+                  <TableHead>{t("Active")}</TableHead>
+                  <TableHead>{t("Enabled")}</TableHead>
+                  <TableHead>{t("Last check")}</TableHead>
+                  <TableHead className="text-right">{t("Actions")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pool.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-muted-foreground py-8 text-center text-sm">
+                      {t("No proxies promoted yet. Promote a healthy one from Inventory.")}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  pool.map((e) => (
+                    <TableRow key={e.id}>
+                      <TableCell className="font-medium">{e.label}</TableCell>
+                      <TableCell className="text-muted-foreground font-mono text-xs">{e.address}</TableCell>
+                      <TableCell>
+                        {e.active ? (
+                          <Badge variant="default" className="font-normal">
+                            {t("Active")}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={e.enabled}
+                          disabled={busy[e.id] || e.active}
+                          onCheckedChange={() => togglePoolEntry(e)}
+                        />
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {e.last_check_ok == null ? (
+                          <span className="text-muted-foreground">{t("never")}</span>
+                        ) : (
+                          <span className={e.last_check_ok ? "text-emerald-600" : "text-destructive"}>
+                            {e.last_check_ok ? t("ok") : t("fail")}
+                            {e.egress_ip ? ` · ${e.egress_ip}` : ""}
+                            {e.last_check_at ? ` · ${fmtTime(e.last_check_at)}` : ""}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy[e.id] || e.active || !e.enabled}
+                            onClick={() => activatePoolEntry(e)}
+                          >
+                            {t("Activate")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy[e.id] || e.active}
+                            onClick={() => deletePoolEntry(e)}
+                          >
+                            {t("Delete")}
                           </Button>
                         </div>
                       </TableCell>

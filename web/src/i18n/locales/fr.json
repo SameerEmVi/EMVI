@@ -2923,5 +2923,13 @@
   "Halted": "Interrompu",
   "Not guarded": "Non surveillé",
   "Direct (no proxy)": "Direct (sans proxy)",
-  "{streak} failed probe(s)": "{streak} sonde(s) en échec"
+  "{streak} failed probe(s)": "{streak} sonde(s) en échec",
+  "Egress Pool": "Pool de sortie",
+  "Label": "Libellé",
+  "Last check": "Dernière vérification",
+  "Activate": "Activer",
+  "No proxies promoted yet. Promote a healthy one from Inventory.": "Aucun proxy promu pour l'instant. Promouvez-en un sain depuis l'inventaire.",
+  "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.": "Les proxys que vous promouvez apparaissent ici. Activez-en un pour en faire le proxy de sortie global ; le gardien le sonde alors toutes les ~60 s et bascule (ou s'arrête en mode fermé) s'il meurt. Les adresses sont masquées.",
+  "Activated as the global egress proxy": "Activé comme proxy de sortie global",
+  "Removed from the egress pool": "Retiré du pool de sortie"
 }

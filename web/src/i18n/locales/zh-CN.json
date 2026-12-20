@@ -2923,5 +2923,13 @@
   "Halted": "已停止",
   "Not guarded": "未守护",
   "Direct (no proxy)": "直连（无代理）",
-  "{streak} failed probe(s)": "{streak} 次探测失败"
+  "{streak} failed probe(s)": "{streak} 次探测失败",
+  "Egress Pool": "出口代理池",
+  "Label": "标签",
+  "Last check": "上次检查",
+  "Activate": "启用",
+  "No proxies promoted yet. Promote a healthy one from Inventory.": "尚未提升任何代理。请从库存中提升一个健康的代理。",
+  "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.": "你提升的代理会出现在这里。启用其中一个使其成为全局出口代理；守护程序随后每约 60 秒探测一次，若其失效则故障转移（或以失败关闭方式停止）。地址已掩码。",
+  "Activated as the global egress proxy": "已启用为全局出口代理",
+  "Removed from the egress pool": "已从出口池移除"
 }

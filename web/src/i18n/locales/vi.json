@@ -2923,5 +2923,13 @@
   "Halted": "Đã dừng",
   "Not guarded": "Không được bảo vệ",
   "Direct (no proxy)": "Trực tiếp (không proxy)",
-  "{streak} failed probe(s)": "{streak} lần thăm dò lỗi"
+  "{streak} failed probe(s)": "{streak} lần thăm dò lỗi",
+  "Egress Pool": "Pool egress",
+  "Label": "Nhãn",
+  "Last check": "Kiểm tra gần nhất",
+  "Activate": "Kích hoạt",
+  "No proxies promoted yet. Promote a healthy one from Inventory.": "Chưa có proxy nào được thăng cấp. Hãy thăng cấp một proxy khỏe mạnh từ Kho.",
+  "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.": "Các proxy bạn thăng cấp sẽ xuất hiện ở đây. Kích hoạt một proxy để biến nó thành proxy egress toàn cục; bộ bảo vệ sẽ thăm dò nó mỗi ~60 giây và chuyển đổi dự phòng (hoặc dừng ở trạng thái đóng) nếu nó chết. Địa chỉ được che.",
+  "Activated as the global egress proxy": "Đã kích hoạt làm proxy egress toàn cục",
+  "Removed from the egress pool": "Đã xóa khỏi pool egress"
 }

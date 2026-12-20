@@ -2923,5 +2923,13 @@
   "Halted": "Durduruldu",
   "Not guarded": "Korunmuyor",
   "Direct (no proxy)": "Doğrudan (proxy yok)",
-  "{streak} failed probe(s)": "{streak} başarısız yoklama"
+  "{streak} failed probe(s)": "{streak} başarısız yoklama",
+  "Egress Pool": "Çıkış havuzu",
+  "Label": "Etiket",
+  "Last check": "Son kontrol",
+  "Activate": "Etkinleştir",
+  "No proxies promoted yet. Promote a healthy one from Inventory.": "Henüz yükseltilmiş proxy yok. Envanterden sağlıklı birini yükseltin.",
+  "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.": "Yükselttiğiniz proxy'ler burada görünür. Birini genel çıkış proxy'si yapmak için etkinleştirin; koruyucu onu ~60 sn'de bir yoklar ve ölürse devreder (ya da kapalı durumda durur). Adresler maskelenir.",
+  "Activated as the global egress proxy": "Genel çıkış proxy'si olarak etkinleştirildi",
+  "Removed from the egress pool": "Çıkış havuzundan kaldırıldı"
 }

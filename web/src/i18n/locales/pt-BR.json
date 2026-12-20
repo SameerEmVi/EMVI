@@ -2923,5 +2923,13 @@
   "Halted": "Interrompido",
   "Not guarded": "Não monitorado",
   "Direct (no proxy)": "Direto (sem proxy)",
-  "{streak} failed probe(s)": "{streak} sondagem(ns) com falha"
+  "{streak} failed probe(s)": "{streak} sondagem(ns) com falha",
+  "Egress Pool": "Pool de saída",
+  "Label": "Rótulo",
+  "Last check": "Última verificação",
+  "Activate": "Ativar",
+  "No proxies promoted yet. Promote a healthy one from Inventory.": "Nenhum proxy promovido ainda. Promova um saudável no Inventário.",
+  "Proxies you promote land here. Activate one to make it the global egress proxy; the guard then probes it every ~60s and fails over (or halts fail-closed) if it dies. Addresses are masked.": "Os proxies que você promove aparecem aqui. Ative um para torná-lo o proxy de saída global; o guardião então o sonda a cada ~60s e faz failover (ou interrompe em modo fechado) se ele morrer. Os endereços são mascarados.",
+  "Activated as the global egress proxy": "Ativado como proxy de saída global",
+  "Removed from the egress pool": "Removido do pool de saída"
 }

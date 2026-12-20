@@ -85,6 +85,7 @@ import type {
   ProxyCandidate,
   ProxyHealthCheck,
   ProxyHealthOverview,
+  ProxyPoolEntry,
   ProxyPromoteResult,
   ProxyRefreshResult,
   ProxySource,
@@ -1509,6 +1510,11 @@ export const api = {
   promoteProxy: (id: number, b: { label?: string; activate?: boolean } = {}) =>
     post<ProxyPromoteResult>(`/proxy/inventory/${id}/promote`, b),
   proxyHealth: () => get<ProxyHealthOverview>("/proxy/health"),
+  // egress proxy pool (the proxies promotion lands in; one may be the active global egress proxy)
+  proxyPool: () => get<{ entries: ProxyPoolEntry[] }>("/proxy-pool").then((r) => arr(r.entries)),
+  activateProxyPoolEntry: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/activate`, {}),
+  setProxyPoolEnabled: (id: number, enabled: boolean) => patch<ProxyPoolEntry>(`/proxy-pool/${id}`, { enabled }),
+  deleteProxyPoolEntry: (id: number) => del<{ deleted: number }>(`/proxy-pool/${id}`),
 
   // ---- asset sync (ScopeSentry data source) ----
   ssStatus: () =>
