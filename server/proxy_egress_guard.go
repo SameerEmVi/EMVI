@@ -19,8 +19,10 @@ import (
 // A promoted proxy that an operator activates becomes the global egress proxy —
 // the path real target/attack traffic goes out through. Inventory validation
 // keeps the *catalogue* fresh, but says nothing about the one proxy actually in
-// use right now. This guard closes that gap: every scheduler tick (~60s) it
-// probes the active promoted proxy, and when it dies it protects the operator.
+// use right now. This guard closes that gap: on its own fixed ~60s ticker —
+// independent of the (potentially slow) inventory-validation batch, so a large
+// inventory never stretches detection — it probes the active promoted proxy,
+// and when it dies it protects the operator.
 //
 // Safety posture for a red-team tool: a dead egress proxy must NEVER silently
 // fall back to direct egress (that would leak the operator's real IP). So on
@@ -34,6 +36,9 @@ import (
 // reported as "unmanaged" and left untouched.
 
 const (
+	// proxyGuardTick is the guard's own fixed cadence. It runs on a dedicated
+	// goroutine so the inventory-validation batch can never stretch it.
+	proxyGuardTick = 60 * time.Second
 	// proxyGuardDeadThreshold is how many consecutive failed probes mark the
 	// active proxy dead and trigger failover. At the 60s tick that is ~3 min.
 	proxyGuardDeadThreshold = 3
@@ -76,6 +81,25 @@ func newProxyEgressGuard() *proxyEgressGuard {
 	return &proxyEgressGuard{
 		status: proxyEgressStatus{State: proxyEgressNone},
 		probe:  probeProxyEgress,
+	}
+}
+
+// runLoop probes the active egress proxy on the guard's own fixed ticker until
+// ctx is done. Started once from server New(), independent of the Proxy Hub
+// scheduler, so a slow inventory-validation pass can never delay detection.
+func (g *proxyEgressGuard) runLoop(ctx context.Context, s *Server) {
+	if s.m == nil || s.m.pg == nil {
+		return
+	}
+	t := time.NewTicker(proxyGuardTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			g.run(ctx, s)
+		}
 	}
 }
 

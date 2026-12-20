@@ -336,10 +336,12 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		// Proxy Hub: fetch configured proxy-list sources, validate candidates through a bounded
 		// pool, and keep the inventory's health fresh. Independent of the agent path; a candidate
 		// being healthy never grants it routing — that stays gated by operator assignment and scope.
-		// The same loop runs the egress guard: it probes the active promoted proxy each tick and
-		// fails over (or halts fail-closed) if it dies, so the tool never attacks through a dead proxy.
-		s.proxyGuard = newProxyEgressGuard()
 		go newProxyHubScheduler(s).Run(s.ctx)
+		// Egress guard: on its OWN fixed ~60s ticker (not the scheduler's, so a large inventory's
+		// validation batch never delays it) it probes the active promoted proxy and fails over
+		// (or halts fail-closed) if it dies, so the tool never attacks through a dead proxy.
+		s.proxyGuard = newProxyEgressGuard()
+		go s.proxyGuard.runLoop(s.ctx, s)
 		// Inbound chat bridges: an operator drives EMVI from a chat app. Off until a bridge is enabled,
 		// and only allowlisted chats are served; long polling only, so no inbound port is opened.
 		s.chatBridges = newChatBridgeRunner(m.pg)
