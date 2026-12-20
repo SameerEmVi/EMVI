@@ -82,6 +82,13 @@ import type {
   NotificationMeta,
   PromptVar,
   PromptVersion,
+  ProxyCandidate,
+  ProxyHealthCheck,
+  ProxyHealthOverview,
+  ProxyPoolEntry,
+  ProxyPromoteResult,
+  ProxyRefreshResult,
+  ProxySource,
   SessionTokenUsage,
   Settings,
   Severity,
@@ -1474,6 +1481,40 @@ export const api = {
   deleteMcpServer: (id: number) => del<{ deleted: number }>(`/mcp/${id}`),
   mcpTools: (id: number) => get<{ tools: MCPTool[] }>(`/mcp/${id}/tools`).then((r) => arr(r.tools)),
   refreshMcpServer: (id: number) => post<{ tools: MCPTool[] }>(`/mcp/${id}/refresh`, {}).then((r) => arr(r.tools)),
+
+  // ---- proxy hub ----
+  proxySources: () => get<{ sources: ProxySource[] }>("/proxy/sources").then((r) => arr(r.sources)),
+  createProxySource: (b: { name: string; kind: string; url: string; enabled?: boolean; refresh_seconds?: number }) =>
+    post<ProxySource>("/proxy/sources", b),
+  setProxySourceEnabled: (id: number, enabled: boolean) =>
+    patch<{ id: number; enabled: boolean }>(`/proxy/sources/${id}`, { enabled }),
+  deleteProxySource: (id: number) => del<{ deleted: number }>(`/proxy/sources/${id}`),
+  refreshProxySource: (id: number) => post<ProxyRefreshResult>(`/proxy/sources/${id}/refresh`, {}),
+  proxyInventory: (q: { status?: string; scheme?: string; search?: string; limit?: number; offset?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (q.status) p.set("status", q.status);
+    if (q.scheme) p.set("scheme", q.scheme);
+    if (q.search) p.set("search", q.search);
+    if (q.limit) p.set("limit", String(q.limit));
+    if (q.offset) p.set("offset", String(q.offset));
+    const s = p.toString();
+    return get<{ candidates: ProxyCandidate[] }>(`/proxy/inventory${s ? `?${s}` : ""}`).then((r) => arr(r.candidates));
+  },
+  importProxies: (b: { text: string; scheme?: string }) =>
+    post<{ parsed: number; rejected: number; imported: number }>("/proxy/inventory", b),
+  proxyCandidate: (id: number) =>
+    get<{ candidate: ProxyCandidate; health_checks: ProxyHealthCheck[] }>(`/proxy/inventory/${id}`),
+  validateProxy: (id: number) => post<ProxyCandidate>(`/proxy/inventory/${id}/validate`, {}),
+  disableProxy: (id: number) => post<{ id: number; status: string }>(`/proxy/inventory/${id}/disable`, {}),
+  enableProxy: (id: number) => post<{ id: number; status: string }>(`/proxy/inventory/${id}/enable`, {}),
+  promoteProxy: (id: number, b: { label?: string; activate?: boolean } = {}) =>
+    post<ProxyPromoteResult>(`/proxy/inventory/${id}/promote`, b),
+  proxyHealth: () => get<ProxyHealthOverview>("/proxy/health"),
+  // egress proxy pool (the proxies promotion lands in; one may be the active global egress proxy)
+  proxyPool: () => get<{ entries: ProxyPoolEntry[] }>("/proxy-pool").then((r) => arr(r.entries)),
+  activateProxyPoolEntry: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/activate`, {}),
+  setProxyPoolEnabled: (id: number, enabled: boolean) => patch<ProxyPoolEntry>(`/proxy-pool/${id}`, { enabled }),
+  deleteProxyPoolEntry: (id: number) => del<{ deleted: number }>(`/proxy-pool/${id}`),
 
   // ---- asset sync (ScopeSentry data source) ----
   ssStatus: () =>

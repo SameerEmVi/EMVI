@@ -2147,3 +2147,120 @@ export interface TargetMap {
   roots: MapRoot[];
   apps?: Asset[];
 }
+
+// ---- Proxy Hub ----
+// Public, untrusted proxy endpoints the Proxy Hub discovers, validates and
+// inventories. "healthy" means reachable + speaks its protocol — NOT approved
+// for routing an engagement.
+export type ProxyStatus = "pending" | "validating" | "healthy" | "unhealthy" | "stale" | "quarantined" | "disabled";
+
+export interface ProxySource {
+  id: number;
+  name: string;
+  kind: "iplocate" | "custom";
+  url: string;
+  enabled: boolean;
+  refresh_seconds: number;
+  last_fetch_at: string | null;
+  last_fetch_ok: boolean | null;
+  last_fetch_err: string;
+  last_import_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProxyCandidate {
+  id: number;
+  source_id: number | null;
+  scheme: "http" | "https" | "socks4" | "socks5";
+  host: string;
+  port: number;
+  status: ProxyStatus;
+  latency_ms: number | null;
+  tls_ok: boolean | null;
+  observed_egress_ip: string;
+  failure_reason: string;
+  check_count: number;
+  fail_count: number;
+  last_checked_at: string | null;
+  last_success_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProxyHealthCheck {
+  id: number;
+  checked_at: string;
+  ok: boolean;
+  latency_ms: number | null;
+  protocol: string;
+  tls_ok: boolean | null;
+  egress_ip: string;
+  failure_reason: string;
+}
+
+// ProxyEgressState mirrors the guard states in proxy_egress_guard.go.
+export type ProxyEgressState = "none" | "unmanaged" | "healthy" | "degraded" | "halted";
+
+// ProxyEgressStatus is the active egress proxy's last liveness assessment.
+export interface ProxyEgressStatus {
+  state: ProxyEgressState;
+  entry_id?: number;
+  label?: string;
+  egress_ip?: string;
+  latency_ms?: number;
+  fail_streak: number;
+  last_checked_at?: string;
+  last_ok_at?: string;
+  message?: string;
+}
+
+export interface ProxyHealthOverview {
+  total: number;
+  active_egress: ProxyEgressStatus;
+  by_status: Record<ProxyStatus, number>;
+  sources: ProxySource[];
+}
+
+export interface ProxyRefreshResult {
+  ok: boolean;
+  not_modified?: boolean;
+  parsed?: number;
+  rejected?: number;
+  imported?: number;
+  error?: string;
+}
+
+// ProxyGlobalApply reports how activating a pool entry was applied across the
+// egress path (recorder upstream, browser MCP, agent rebuild).
+export interface ProxyGlobalApply {
+  saved: boolean;
+  recorder: string;
+  browser_sync: string;
+  agents: string;
+}
+
+// ProxyPoolEntry is a global-egress-proxy pool entry. The address is always
+// masked; address_set says whether one is stored.
+export interface ProxyPoolEntry {
+  id: number;
+  label: string;
+  address: string;
+  address_set: boolean;
+  enabled: boolean;
+  active: boolean;
+  egress_ip: string | null;
+  last_check_at: string | null;
+  last_check_ok: boolean | null;
+  created_at: string;
+  updated_at: string;
+  applied?: ProxyGlobalApply;
+}
+
+// ProxyPromoteResult is returned when a healthy candidate is promoted into the
+// egress proxy pool. activate_error is set when creation succeeded but the
+// requested activation did not (the entry exists, inactive).
+export interface ProxyPromoteResult {
+  entry: ProxyPoolEntry;
+  activate_error?: string;
+}

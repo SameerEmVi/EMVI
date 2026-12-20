@@ -441,6 +441,18 @@ func (d *DB) SetManualGlobalProxy(value string) error {
 	})
 }
 
+// RecordProxyPoolCheck records a liveness probe of an entry: its observed
+// egress IP (cleared when empty), the check time, and whether it succeeded. It
+// never touches active/enabled, so a failed probe does not deactivate the
+// entry on its own — the egress guard decides what to do about a dead proxy.
+func (d *DB) RecordProxyPoolCheck(id int64, ok bool, egressIP string) error {
+	var ip any
+	if egressIP != "" {
+		ip = egressIP
+	}
+	return oneRow(d.Exec(`UPDATE proxy_pool SET egress_ip=$2, last_check_at=now(), last_check_ok=$3 WHERE id=$1`, id, ip, ok))
+}
+
 // ActiveProxyPoolEntry returns the active entry, nil when none is active.
 func (d *DB) ActiveProxyPoolEntry() (*ProxyPoolEntry, error) {
 	e, err := scanProxyPoolEntry(d.QueryRow(`SELECT ` + proxyPoolCols + ` FROM proxy_pool WHERE active`))

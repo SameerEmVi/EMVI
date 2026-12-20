@@ -18,6 +18,7 @@ import {
   ScrollText,
   Send,
   Settings2,
+  Share2,
   ShieldAlert,
   Sparkles,
   Target,
@@ -123,6 +124,7 @@ export const sidebarItems: NavGroup[] = [
     items: [
       { id: "notify", title: t("Notifications"), url: "/system/notify", icon: BellRing },
       { id: "chat-bridge", title: t("Chat bot"), url: "/system/chat-bridge", icon: Send },
+      { id: "proxy-hub", title: t("Proxy Hub"), url: "/system/proxy-hub", icon: Share2, badge: "new" },
       { id: "logs", title: t("Logs"), url: "/system/logs", icon: ScrollText },
       { id: "settings", title: t("System Settings"), url: "/system/settings", icon: Settings2 },
     ],
