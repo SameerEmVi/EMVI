@@ -2213,3 +2213,37 @@ export interface ProxyRefreshResult {
   imported?: number;
   error?: string;
 }
+
+// ProxyGlobalApply reports how activating a pool entry was applied across the
+// egress path (recorder upstream, browser MCP, agent rebuild).
+export interface ProxyGlobalApply {
+  saved: boolean;
+  recorder: string;
+  browser_sync: string;
+  agents: string;
+}
+
+// ProxyPoolEntry is a global-egress-proxy pool entry. The address is always
+// masked; address_set says whether one is stored.
+export interface ProxyPoolEntry {
+  id: number;
+  label: string;
+  address: string;
+  address_set: boolean;
+  enabled: boolean;
+  active: boolean;
+  egress_ip: string | null;
+  last_check_at: string | null;
+  last_check_ok: boolean | null;
+  created_at: string;
+  updated_at: string;
+  applied?: ProxyGlobalApply;
+}
+
+// ProxyPromoteResult is returned when a healthy candidate is promoted into the
+// egress proxy pool. activate_error is set when creation succeeded but the
+// requested activation did not (the entry exists, inactive).
+export interface ProxyPromoteResult {
+  entry: ProxyPoolEntry;
+  activate_error?: string;
+}

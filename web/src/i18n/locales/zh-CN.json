@@ -2909,5 +2909,13 @@
   "egress": "出口",
   "Detail": "详情",
   "No checks recorded yet.": "尚未记录任何检查。",
-  "fail": "失败"
+  "fail": "失败",
+  "Promote": "提升",
+  "Promote to egress pool": "提升到出口代理池",
+  "Activate now": "立即启用",
+  "Copies this proxy into the global egress proxy pool. Promotion is the operator approval to route traffic through it.": "将此代理复制到全局出口代理池。提升即为操作员批准通过它路由流量。",
+  "Promoted and activated as the global egress proxy": "已提升并启用为全局出口代理",
+  "Added to the egress proxy pool (not active)": "已添加到出口代理池（未启用）",
+  "Added to the egress pool but not activated: {error}": "已添加到出口池但未启用：{error}",
+  "Promote failed: {error}": "提升失败：{error}"
 }

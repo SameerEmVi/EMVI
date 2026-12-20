@@ -74,6 +74,7 @@ export default function ProxyHubPage() {
 
   // Candidate detail dialog
   const [detail, setDetail] = React.useState<{ candidate: ProxyCandidate; checks: ProxyHealthCheck[] } | null>(null);
+  const [promoteActivate, setPromoteActivate] = React.useState(false);
 
   // Import dialog
   const [importOpen, setImportOpen] = React.useState(false);
@@ -138,6 +139,24 @@ export default function ProxyHubPage() {
       loadOverview();
     } catch (e) {
       toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+    } finally {
+      setBusyFor(c.id, false);
+    }
+  }
+
+  async function promote(c: ProxyCandidate, activate: boolean) {
+    setBusyFor(c.id, true);
+    try {
+      const res = await api.promoteProxy(c.id, { activate });
+      if (res.activate_error) {
+        toast.warning(t("Added to the egress pool but not activated: {error}", { error: res.activate_error }));
+      } else if (activate) {
+        toast.success(t("Promoted and activated as the global egress proxy"));
+      } else {
+        toast.success(t("Added to the egress proxy pool (not active)"));
+      }
+    } catch (e) {
+      toast.error(t("Promote failed: {error}", { error: (e as Error).message }));
     } finally {
       setBusyFor(c.id, false);
     }
@@ -449,6 +468,11 @@ export default function ProxyHubPage() {
                           >
                             {t("Validate")}
                           </Button>
+                          {c.status === "healthy" && c.scheme !== "socks4" && (
+                            <Button size="sm" variant="outline" disabled={busy[c.id]} onClick={() => promote(c, false)}>
+                              {t("Promote")}
+                            </Button>
+                          )}
                           <Button size="sm" variant="ghost" disabled={busy[c.id]} onClick={() => toggleCandidate(c)}>
                             {c.status === "disabled" ? t("Enable") : t("Disable")}
                           </Button>
@@ -600,6 +624,29 @@ export default function ProxyHubPage() {
                   <span className="text-destructive text-xs">{detail.candidate.failure_reason}</span>
                 )}
               </div>
+              {detail.candidate.status === "healthy" && detail.candidate.scheme !== "socks4" && (
+                <div className="bg-muted/30 mb-3 flex flex-wrap items-center gap-3 rounded-md border p-3">
+                  <div className="flex flex-1 flex-col">
+                    <span className="text-sm font-medium">{t("Promote to egress pool")}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {t(
+                        "Copies this proxy into the global egress proxy pool. Promotion is the operator approval to route traffic through it.",
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Switch checked={promoteActivate} onCheckedChange={setPromoteActivate} />
+                    <span>{t("Activate now")}</span>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={busy[detail.candidate.id]}
+                    onClick={() => promote(detail.candidate, promoteActivate)}
+                  >
+                    {t("Promote")}
+                  </Button>
+                </div>
+              )}
               <div className="max-h-80 overflow-auto rounded-md border">
                 <Table>
                   <TableHeader>

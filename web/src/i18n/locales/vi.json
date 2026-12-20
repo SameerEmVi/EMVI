@@ -2909,5 +2909,13 @@
   "egress": "đầu ra",
   "Detail": "Chi tiết",
   "No checks recorded yet.": "Chưa ghi nhận lần kiểm tra nào.",
-  "fail": "lỗi"
+  "fail": "lỗi",
+  "Promote": "Thăng cấp",
+  "Promote to egress pool": "Thăng cấp vào pool egress",
+  "Activate now": "Kích hoạt ngay",
+  "Copies this proxy into the global egress proxy pool. Promotion is the operator approval to route traffic through it.": "Sao chép proxy này vào pool proxy egress toàn cục. Thăng cấp là sự phê duyệt của người vận hành để định tuyến lưu lượng qua nó.",
+  "Promoted and activated as the global egress proxy": "Đã thăng cấp và kích hoạt làm proxy egress toàn cục",
+  "Added to the egress proxy pool (not active)": "Đã thêm vào pool proxy egress (chưa hoạt động)",
+  "Added to the egress pool but not activated: {error}": "Đã thêm vào pool egress nhưng chưa kích hoạt: {error}",
+  "Promote failed: {error}": "Thăng cấp thất bại: {error}"
 }

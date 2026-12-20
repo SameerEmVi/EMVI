@@ -4,8 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SameerEmVi/emvi/db"
@@ -403,6 +407,102 @@ func (s *Server) proxyCandidateSetStatus(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": id, "status": status})
+}
+
+// --- promotion to the egress pool (Phase 5) ---
+//
+// Promotion is the one bridge from the Proxy Hub inventory to EMVI's actual
+// egress path. Discovery and validation never route engagement traffic on
+// their own: "healthy" means only reachable and speaking its protocol. An
+// operator promotes a healthy candidate into the global egress proxy pool
+// (db.proxy_pool), which is the existing, tested mechanism that drives the
+// recording proxy's upstream, the browser MCP and the agent rebuild. The pool
+// entry is a copy taken at promotion time; it is owned by the proxy pool
+// thereafter (deactivate or delete it there), and later inventory changes do
+// not touch it.
+
+type proxyPromoteReq struct {
+	Label string `json:"label"`
+	// Activate makes the new entry the global egress proxy immediately.
+	Activate bool `json:"activate"`
+}
+
+// proxyCandidateAddress builds the proxy_pool address for a candidate. The Hub
+// stores no credentials, so the address is scheme://host:port. socks4 is
+// refused: the global egress proxy supports only http, https and socks5.
+func proxyCandidateAddress(c proxyhub.Candidate) (string, error) {
+	switch c.Scheme {
+	case proxyhub.SchemeHTTP, proxyhub.SchemeHTTPS, proxyhub.SchemeSOCKS5:
+	default:
+		return "", fmt.Errorf("the egress proxy pool does not support %s proxies", c.Scheme)
+	}
+	raw := c.Scheme + "://" + net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	return db.NormalizeProxyAddress(raw)
+}
+
+// proxyCandidatePromote copies a healthy candidate into the egress proxy pool
+// and, when asked, activates it as the global egress proxy. Creating the pool
+// entry is all or nothing; activation that follows is applied best effort and
+// reported in the entry's "applied" field (or activate_error when it failed,
+// in which case the entry still exists, inactive).
+func (s *Server) proxyCandidatePromote(w http.ResponseWriter, r *http.Request) {
+	pg := s.pg(w)
+	if pg == nil {
+		return
+	}
+	id, ok := pathInt(r, "id")
+	if !ok {
+		writeErr(w, 400, "bad candidate id")
+		return
+	}
+	var req proxyPromoteReq
+	if err := decode(w, r, &req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	c, err := pg.GetProxyCandidate(id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeErr(w, 404, "candidate not found")
+			return
+		}
+		proxyHubStoreErr(w, err)
+		return
+	}
+	if c.Status != proxyhub.StatusHealthy {
+		writeErr(w, 409, "only a healthy candidate can be promoted to the egress pool")
+		return
+	}
+	address, err := proxyCandidateAddress(c)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	label := strings.TrimSpace(req.Label)
+	if label == "" {
+		label = fmt.Sprintf("Proxy Hub %s:%d", c.Host, c.Port)
+	}
+	entry, err := pg.CreateProxyPoolEntry(label, address, true)
+	if err != nil {
+		proxyPoolWriteErr(w, err)
+		return
+	}
+	out := proxyPoolEntryDTO(entry)
+	if !req.Activate {
+		writeJSON(w, 200, map[string]any{"entry": out})
+		return
+	}
+	activated, applied, err := s.m.ActivateProxyPoolEntry(entry.ID)
+	if err != nil {
+		// The entry was created; report it (inactive) with the reason so the
+		// operator can retry activation from the proxy pool.
+		writeJSON(w, 200, map[string]any{"entry": out, "activate_error": err.Error()})
+		return
+	}
+	applied.Agents = s.rebuildAgentsForProxy()
+	out = proxyPoolEntryDTO(activated)
+	out.Applied = &applied
+	writeJSON(w, 200, map[string]any{"entry": out})
 }
 
 // proxyHealthOverview returns inventory statistics and a source summary.

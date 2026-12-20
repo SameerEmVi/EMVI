@@ -1146,6 +1146,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/proxy/inventory/{id}/validate", perm.Authenticated, s.proxyCandidateValidate)
 	s.handle(mux, "POST /api/proxy/inventory/{id}/disable", perm.Authenticated, s.proxyCandidateDisable)
 	s.handle(mux, "POST /api/proxy/inventory/{id}/enable", perm.Authenticated, s.proxyCandidateEnable)
+	s.handle(mux, "POST /api/proxy/inventory/{id}/promote", perm.Authenticated, s.proxyCandidatePromote)
 	s.handle(mux, "GET /api/proxy/health", perm.Authenticated, s.proxyHealthOverview)
 
 	// capture-proxy constrained Go tampering hooks (P4.2, operator-only, opt-in via EMVI_TAMPER_HOOKS_ENABLED)

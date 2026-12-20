@@ -85,6 +85,7 @@ import type {
   ProxyCandidate,
   ProxyHealthCheck,
   ProxyHealthOverview,
+  ProxyPromoteResult,
   ProxyRefreshResult,
   ProxySource,
   SessionTokenUsage,
@@ -1505,6 +1506,8 @@ export const api = {
   validateProxy: (id: number) => post<ProxyCandidate>(`/proxy/inventory/${id}/validate`, {}),
   disableProxy: (id: number) => post<{ id: number; status: string }>(`/proxy/inventory/${id}/disable`, {}),
   enableProxy: (id: number) => post<{ id: number; status: string }>(`/proxy/inventory/${id}/enable`, {}),
+  promoteProxy: (id: number, b: { label?: string; activate?: boolean } = {}) =>
+    post<ProxyPromoteResult>(`/proxy/inventory/${id}/promote`, b),
   proxyHealth: () => get<ProxyHealthOverview>("/proxy/health"),
 
   // ---- asset sync (ScopeSentry data source) ----

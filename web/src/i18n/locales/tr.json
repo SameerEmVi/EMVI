@@ -2909,5 +2909,13 @@
   "egress": "çıkış",
   "Detail": "Ayrıntı",
   "No checks recorded yet.": "Henüz kayıtlı kontrol yok.",
-  "fail": "başarısız"
+  "fail": "başarısız",
+  "Promote": "Yükselt",
+  "Promote to egress pool": "Çıkış havuzuna yükselt",
+  "Activate now": "Şimdi etkinleştir",
+  "Copies this proxy into the global egress proxy pool. Promotion is the operator approval to route traffic through it.": "Bu proxy'yi genel çıkış proxy havuzuna kopyalar. Yükseltme, trafiği onun üzerinden yönlendirmek için operatör onayıdır.",
+  "Promoted and activated as the global egress proxy": "Genel çıkış proxy'si olarak yükseltildi ve etkinleştirildi",
+  "Added to the egress proxy pool (not active)": "Çıkış proxy havuzuna eklendi (etkin değil)",
+  "Added to the egress pool but not activated: {error}": "Çıkış havuzuna eklendi ancak etkinleştirilmedi: {error}",
+  "Promote failed: {error}": "Yükseltme başarısız: {error}"
 }

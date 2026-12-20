@@ -2909,5 +2909,13 @@
   "egress": "saída",
   "Detail": "Detalhe",
   "No checks recorded yet.": "Nenhuma verificação registrada ainda.",
-  "fail": "falha"
+  "fail": "falha",
+  "Promote": "Promover",
+  "Promote to egress pool": "Promover para o pool de saída",
+  "Activate now": "Ativar agora",
+  "Copies this proxy into the global egress proxy pool. Promotion is the operator approval to route traffic through it.": "Copia este proxy para o pool global de proxies de saída. A promoção é a aprovação do operador para rotear tráfego por ele.",
+  "Promoted and activated as the global egress proxy": "Promovido e ativado como proxy de saída global",
+  "Added to the egress proxy pool (not active)": "Adicionado ao pool de proxies de saída (inativo)",
+  "Added to the egress pool but not activated: {error}": "Adicionado ao pool de saída, mas não ativado: {error}",
+  "Promote failed: {error}": "Falha ao promover: {error}"
 }
