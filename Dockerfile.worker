@@ -12,6 +12,21 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/emvi-exec-wrap ./cmd/emvi-exec-wrap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/emvi-nmap ./cmd/emvi-nmap
 
+# ffuf: the content/parameter-discovery fuzzer the agent pairs with the bundled
+# /opt/wordlists below. Without it the worker has the wordlists but nothing to
+# feed them to, so every dirbusting step fails ("ffuf: not found"). Built from a
+# pinned release in its own stage: `go build -o` cross-compiles cleanly (unlike
+# `go install` with GOBIN, which refuses cross targets). Bump the version here.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS ffuf-build
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN set -eux; \
+    mkdir /ffuf-pin; cd /ffuf-pin; \
+    go mod init emvi-ffuf-pin; \
+    go get github.com/ffuf/ffuf/v2@v2.2.0; \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+      go build -trimpath -ldflags="-s -w" -o /out/ffuf github.com/ffuf/ffuf/v2
+
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN set -eux; \
     apt-get update; \
@@ -38,6 +53,11 @@ RUN chmod 0755 /usr/local/bin/emvi-exec-wrap
 # /usr/local/bin comes before /usr/bin, and the stock /usr/bin/nmap has no route.
 COPY --from=wrap-build /out/emvi-nmap /usr/local/bin/nmap
 RUN chmod 0755 /usr/local/bin/nmap
+
+# ffuf on the worker PATH (/usr/local/bin precedes /usr/bin): content and
+# parameter discovery against the wordlists bundled below.
+COPY --from=ffuf-build /out/ffuf /usr/local/bin/ffuf
+RUN chmod 0755 /usr/local/bin/ffuf
 
 # Bundled ffuf wordlists: the agent runs in this image, not in the panel.
 COPY wordlists/ /opt/wordlists/

@@ -400,3 +400,18 @@ func TestWorkerImageInstallsTaskProxyScan(t *testing.T) {
 		}
 	}
 }
+
+// The worker bundles /opt/wordlists; it must also ship a fuzzer to use them,
+// otherwise every content-discovery step fails with "ffuf: not found".
+func TestWorkerImageInstallsFuzzer(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "Dockerfile.worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	df := string(raw)
+	for _, want := range []string{"github.com/ffuf/ffuf/v2", "COPY --from=ffuf-build /out/ffuf /usr/local/bin/ffuf"} {
+		if !strings.Contains(df, want) {
+			t.Fatalf("Dockerfile.worker lacks %q", want)
+		}
+	}
+}
