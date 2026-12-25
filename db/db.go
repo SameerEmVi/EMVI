@@ -376,6 +376,12 @@ ON CONFLICT (name) DO NOTHING`,
 	if err := d.seedTargetGateExemptions(); err != nil {
 		return fmt.Errorf("seed target-gate exemptions: %w", err)
 	}
+	if err := d.seedArsenalMCPPresets(); err != nil {
+		return fmt.Errorf("seed arsenal mcp presets: %w", err)
+	}
+	if err := d.seedArsenalHardeningRules(); err != nil {
+		return fmt.Errorf("seed arsenal hardening rules: %w", err)
+	}
 	return nil
 }
 

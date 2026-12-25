@@ -1,0 +1,11 @@
+{
+  "c2-adapters": {
+    "image": "emvi-mcp-c2:local",
+    "command": "/usr/bin/python3",
+    "args": [
+      "/opt/emvi-arsenal/c2/c2_mcp_server.py",
+      "/opt/emvi-arsenal/c2/c2-config.json"
+    ],
+    "memory_mib": 1024
+  }
+}

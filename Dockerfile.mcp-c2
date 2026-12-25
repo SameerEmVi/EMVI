@@ -1,0 +1,47 @@
+# Optional example; not part of the default build (like Dockerfile.mcp-rea).
+# Builds emvi-mcp-c2:local — the administrator MCP runtime image for the vendored
+# C2 adapters (arsenal/c2, ported from artex-arsenal-kit, MIT). The runner starts
+# it per task under the "c2-adapters" MCP runtime profile (see
+# deploy/mcp-profiles.example.json): entrypoint emvi-mcp-bridge mediates stdio to
+# the profile command `python3 /opt/emvi-arsenal/c2/c2_mcp_server.py`.
+#
+# To use: build this image, add the c2-adapters profile to your runner's
+# EMVI_MCP_PROFILES_FILE, then enable the seeded "c2-adapters" MCP preset and
+# grant it to the agent. Supply teamserver base URLs/tokens through the profile
+# env (never bake secrets into the image). See arsenal/README.md.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+# go.mod replaces github.com/Autumn-27/norma with the vendored ./third_party/norma,
+# which emvi-mcp-bridge imports; the build needs it present.
+COPY third_party/ ./third_party/
+COPY sandbox/ ./sandbox/
+COPY cmd/emvi-mcp-bridge/ ./cmd/emvi-mcp-bridge/
+COPY cmd/emvi-exec-wrap/ ./cmd/emvi-exec-wrap/
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOMAXPROCS=2 go build -trimpath -o /out/emvi-mcp-bridge ./cmd/emvi-mcp-bridge \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOMAXPROCS=2 go build -trimpath -o /out/emvi-exec-wrap ./cmd/emvi-exec-wrap
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates python3; \
+    rm -rf /var/lib/apt/lists/*; \
+    groupadd -g 10001 exec; \
+    useradd -u 10001 -g 10001 -d /home/exec -m exec; \
+    mkdir -p /workspace; \
+    chown 10001:10001 /workspace; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+COPY --from=build /out/ /usr/local/bin/
+
+# The vendored C2 adapters + a non-secret default config (env placeholders only).
+# The profile's EMVI_C2_CONFIG points here; secrets arrive via the profile env.
+COPY arsenal/c2/ /opt/emvi-arsenal/c2/
+RUN cp /opt/emvi-arsenal/c2/c2-config.example.json /opt/emvi-arsenal/c2/c2-config.json \
+    && chmod -R a+rX /opt/emvi-arsenal/c2
+
+USER 10001:10001
+WORKDIR /workspace
+ENV HOME=/home/exec \
+    LANG=C.UTF-8

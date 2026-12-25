@@ -65,6 +65,39 @@ are discovered on the first task run. Standalone chat without task context
 does not start a container. Agent tools cannot create/update these runtime
 profiles; an operator registers the server through the management page.
 
+## Optional C2 adapters example
+
+The vendored C2 adapters (`arsenal/c2/`, ported from artex-arsenal-kit, MIT) run
+the same way. Build the image on the runner's Docker engine:
+
+```sh
+docker build -f Dockerfile.mcp-c2 -t emvi-mcp-c2:local .
+```
+
+It ships `emvi-mcp-bridge`, python3, the adapters at `/opt/emvi-arsenal/c2` and a
+non-secret default `c2-config.json`. Add the profile from
+`arsenal/mcp-profiles.example.json`:
+
+```json
+{
+  "c2-adapters": {
+    "image": "emvi-mcp-c2:local",
+    "command": "/usr/bin/python3",
+    "args": [
+      "/opt/emvi-arsenal/c2/c2_mcp_server.py",
+      "/opt/emvi-arsenal/c2/c2-config.json"
+    ],
+    "memory_mib": 1024
+  }
+}
+```
+
+The `c2-adapters` MCP preset is already seeded (disabled); enable it and grant it
+to the agent. Teamserver base URLs/tokens cannot ride in the profile env (the
+credential-style/`EMVI_*` env rejection below applies): bake them into a private
+image variant or a read-only mounted `c2-config.json`. See
+[`arsenal/README.md`](../arsenal/README.md).
+
 ## Other MCP images and files
 
 The `runtime` target of `Dockerfile.mcp-rea` supplies the bridge, exec wrapper,
